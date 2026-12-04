@@ -46,6 +46,6 @@ The server allows AI assistants to create, list, retrieve, and delete saved note
 
 ## Three Reflections
 
-1. I learned that good tool names and descriptions help AI assistants understand which tool to select.
-2. I learned how Cloudflare KV keeps data persistent even when a Worker handles separate requests.
-3. I learned that testing MCP tools with different
+1. I learned how to design MCP tools with clear names, descriptions, input schemas, structured outputs, and annotations so AI assistants can select and use them correctly.
+2. The challenging part was setting up Cloudflare KV and making sure the notes persisted between requests. I got through it by configuring the KV namespace, testing each tool in MCP Inspector, and fixing issues along the way.
+3. Next, I want to learn how MCP resources and prompts work and how they can make AI applications more useful.

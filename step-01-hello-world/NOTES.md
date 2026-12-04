@@ -1,7 +1,6 @@
+https://learn-mcp-step-01.abubakarbinzohaib.workers.dev/mcp
 
 # Step 01 — Hello World
-
-Live MCP URL: https://learn-mcp-step-01.abubakarbinzohaib.workers.dev/mcp
 
 ## What I built
 
