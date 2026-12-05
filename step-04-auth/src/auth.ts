@@ -11,7 +11,7 @@ import { fetchClientMetadataResource } from "./cimd-transport";
 import { hasExistingMembership } from "./tenant";
 import * as schema from "./db/auth.schema";
 
-const baseURL = "http://localhost:8787";
+const baseURL = (env as typeof env & { BETTER_AUTH_URL: string }).BETTER_AUTH_URL;
 const resource = `${baseURL}/mcp`;
 
 const db = drizzle(env.AUTH_DB, { schema });

@@ -5,7 +5,7 @@ import {
   createMcpHandler
 } from "@modelcontextprotocol/server";
 import { requireMcpAuth } from "@better-auth/mcp";
-import { z } from "zod";
+import { z } from "zod/v4";
 
 import { auth, resource } from "./auth";
 import { consentPage, signInPage } from "./auth-pages";

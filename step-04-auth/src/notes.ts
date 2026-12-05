@@ -1,6 +1,6 @@
 
 import { env } from "cloudflare:workers";
-import { z } from "zod";
+import { z } from "zod/v4";
 import {
   noteKey,
   notePrefix,
