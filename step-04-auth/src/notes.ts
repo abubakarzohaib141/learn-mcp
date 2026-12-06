@@ -1,6 +1,7 @@
 
 import { env } from "cloudflare:workers";
 import { z } from "zod/v4";
+
 import {
   noteKey,
   notePrefix,
@@ -59,9 +60,7 @@ export async function listNotes(
       notes.push(parsed.data);
     }
 
-    if (page.list_complete || notes.length >= limit) {
-      break;
-    }
+    if (page.list_complete || notes.length >= limit) break;
 
     cursor = page.cursor;
   } while (cursor);
@@ -121,9 +120,7 @@ export async function deleteNote(
   const key = noteKey(identity, id);
   const existing = await env.NOTES.get(key);
 
-  if (existing === null) {
-    return false;
-  }
+  if (existing === null) return false;
 
   await env.NOTES.delete(key);
   return true;

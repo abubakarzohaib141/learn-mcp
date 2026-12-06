@@ -11,7 +11,8 @@
     {
       "binding": "AUTH_DB",
       "database_name": "learn-mcp-step-04-auth",
-      "database_id": "58b63204-65ac-4ae8-9d1b-a9e594a6c0ce"
+      "database_id": "58b63204-65ac-4ae8-9d1b-a9e594a6c0ce",
+      "migrations_dir": "drizzle"
     }
   ],
   "kv_namespaces": [

@@ -1,87 +1,236 @@
 
-// Minimal server-rendered sign-in and consent pages for the OAuth
-// authorization_code flow. Better Auth's `mcp()`/oauth-provider only redirects
-// the browser to `loginPage` ("/sign-in") and `consentPage` ("/consent") with
-// a signed continuation query string — it renders no UI of its own, so
-// without these routes the flow 404s the moment a client (Claude, ChatGPT)
-// tries to sign a user in.
-//
-// Nothing from the request is interpolated into the HTML server-side: each
-// page is a static shell, and its inline script reads `location.search`
-// client-side and writes it into the DOM with `textContent`, never
-// `innerHTML`, so a malicious `scope`/`client_id` value from a registered
-// client can't inject markup.
-
 const PAGE_STYLE = `
-  body { font: 16px system-ui, sans-serif; max-width: 420px; margin: 4rem auto; padding: 0 1rem; color: #1a1a1a; }
-  h1 { font-size: 1.25rem; }
-  label { display: block; margin-top: 1rem; font-size: 0.9rem; }
-  input { width: 100%; padding: 0.5rem; margin-top: 0.25rem; box-sizing: border-box; }
-  button { margin-top: 1.5rem; padding: 0.6rem 1rem; cursor: pointer; }
-  .error { color: #b00020; margin-top: 1rem; white-space: pre-wrap; }
-  .scope-list { margin: 0.5rem 0 1.5rem; padding-left: 1.25rem; }
-  .actions { display: flex; gap: 0.75rem; }
-  .deny { background: none; }
+  * { box-sizing: border-box; }
+  body {
+    font: 16px system-ui, sans-serif;
+    max-width: 440px;
+    margin: 4rem auto;
+    padding: 0 1rem;
+    color: #17211c;
+    background: #f7f8f5;
+  }
+  main {
+    background: white;
+    border: 1px solid #e5e9e4;
+    border-radius: 16px;
+    padding: 28px;
+  }
+  h1 { font-size: 1.4rem; margin-top: 0; }
+  p { color: #66736b; line-height: 1.5; }
+  label { display: block; margin-top: 1rem; font-size: .9rem; }
+  input {
+    width: 100%;
+    padding: .8rem;
+    margin-top: .35rem;
+    border: 1px solid #d5ddd6;
+    border-radius: 8px;
+    font: inherit;
+  }
+  button {
+    width: 100%;
+    margin-top: 1.2rem;
+    padding: .85rem 1rem;
+    border: 0;
+    border-radius: 8px;
+    background: #183d32;
+    color: white;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .6; cursor: wait; }
+  .secondary {
+    background: transparent;
+    color: #183d32;
+    border: 1px solid #d5ddd6;
+  }
+  .error { color: #b00020; white-space: pre-wrap; }
+  .success { color: #183d32; }
 `;
+
+function htmlResponse(html: string): Response {
+  return new Response(html, {
+    status: 200,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store"
+    }
+  });
+}
 
 export function signInPage(): Response {
   const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Sign in</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in | Learn MCP</title>
 <style>${PAGE_STYLE}</style>
 </head>
 <body>
-<h1>Sign in to continue</h1>
-<form id="sign-in-form">
-  <label>Email<input type="email" name="email" required autocomplete="email"></label>
-  <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
-  <button type="submit">Sign in</button>
-</form>
-<p class="error" id="error" hidden></p>
+<main>
+  <h1 id="page-title">Sign in to continue</h1>
+  <p id="page-description">Sign in to access your Stockroom account.</p>
+
+  <form id="sign-in-form">
+    <div id="name-field" hidden>
+      <label>
+        Full name
+        <input name="name" type="text" autocomplete="name" minlength="2">
+      </label>
+    </div>
+
+    <label>
+      Email
+      <input name="email" type="email" required autocomplete="email">
+    </label>
+
+    <label>
+      Password
+      <input name="password" type="password" required minlength="8"
+        autocomplete="current-password">
+    </label>
+
+    <button id="submit-button" type="submit">Sign in</button>
+  </form>
+
+  <button id="toggle-button" class="secondary" type="button">
+    Create an account
+  </button>
+
+  <p class="error" id="error" role="alert" hidden></p>
+  <p class="success" id="success" role="status" hidden></p>
+</main>
+
 <script>
+(() => {
   const form = document.getElementById("sign-in-form");
+  const nameField = document.getElementById("name-field");
+  const nameInput = form.elements.namedItem("name");
+  const emailInput = form.elements.namedItem("email");
+  const passwordInput = form.elements.namedItem("password");
+  const submitButton = document.getElementById("submit-button");
+  const toggleButton = document.getElementById("toggle-button");
+  const title = document.getElementById("page-title");
+  const description = document.getElementById("page-description");
   const errorEl = document.getElementById("error");
+  const successEl = document.getElementById("success");
+
+  let creatingAccount = false;
+
+  function showError(message) {
+    errorEl.textContent = message;
+    errorEl.hidden = false;
+    successEl.hidden = true;
+  }
+
+  toggleButton.addEventListener("click", () => {
+    creatingAccount = !creatingAccount;
+    nameField.hidden = !creatingAccount;
+    nameInput.required = creatingAccount;
+
+    title.textContent = creatingAccount
+      ? "Create your account"
+      : "Sign in to continue";
+
+    description.textContent = creatingAccount
+      ? "Create an account to access your Stockroom."
+      : "Sign in to access your Stockroom account.";
+
+    submitButton.textContent = creatingAccount
+      ? "Create account"
+      : "Sign in";
+
+    toggleButton.textContent = creatingAccount
+      ? "Already have an account? Sign in"
+      : "Create an account";
+
+    passwordInput.autocomplete = creatingAccount
+      ? "new-password"
+      : "current-password";
+
+    errorEl.hidden = true;
+    successEl.hidden = true;
+  });
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     errorEl.hidden = true;
+    successEl.hidden = true;
+    submitButton.disabled = true;
 
-    const email = form.email.value;
-    const password = form.password.value;
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
+
+    const endpoint = creatingAccount
+      ? "/api/auth/sign-up/email"
+      : "/api/auth/sign-in/email";
+
+    const payload = creatingAccount
+      ? {
+          name: nameInput.value.trim(),
+          email,
+          password
+        }
+      : { email, password };
 
     try {
-      const response = await fetch("/api/auth/sign-in/email", {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify(payload)
       });
 
+      const body = await response.json().catch(() => null);
+
       if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        errorEl.textContent = body?.message || "Sign in failed. Check your email and password.";
-        errorEl.hidden = false;
+        showError(
+          body?.message ||
+          (creatingAccount
+            ? "Account creation failed."
+            : "Sign in failed. Check your email and password.")
+        );
         return;
       }
 
-      // Resume the original authorization request now that a session
-      // cookie exists; Better Auth's oauth-provider re-evaluates it and
-      // moves on to consent (or straight to the client's redirect_uri).
-      window.location.href = "/api/auth/oauth2/authorize" + window.location.search;
+      const oauthParams = new URLSearchParams(window.location.search);
+      const hasOAuthRequest =
+        oauthParams.has("client_id") &&
+        oauthParams.has("response_type");
+
+      if (hasOAuthRequest) {
+        window.location.assign(
+          "/api/auth/oauth2/authorize" + window.location.search
+        );
+        return;
+      }
+
+      successEl.textContent = creatingAccount
+        ? "Account created successfully. You are signed in."
+        : "Signed in successfully.";
+
+      successEl.hidden = false;
+      title.textContent = "You're signed in";
+      description.textContent = "Your Stockroom account is ready.";
+
+      form.hidden = true;
+      toggleButton.hidden = true;
+
+      setTimeout(() => {
+        window.location.assign("/");
+      }, 1200);
+
     } catch {
-      errorEl.textContent = "Network error. Please try again.";
-      errorEl.hidden = false;
+      showError("Network error. Please try again.");
+    } finally {
+      submitButton.disabled = false;
     }
   });
+})();
 </script>
 </body>
 </html>`;
 
-  return new Response(html, {
-    status: 200,
-    headers: { "content-type": "text/html; charset=utf-8" }
-  });
+  return htmlResponse(html);
 }
 
 export function consentPage(): Response {
@@ -89,37 +238,53 @@ export function consentPage(): Response {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Authorize access</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Authorize access | Learn MCP</title>
 <style>${PAGE_STYLE}</style>
 </head>
 <body>
-<h1 id="heading">An application is requesting access</h1>
-<p id="client-id"></p>
-<p>It is requesting the following permissions:</p>
-<ul class="scope-list" id="scope-list"></ul>
-<div class="actions">
-  <button id="approve">Approve</button>
-  <button id="deny" class="deny">Deny</button>
-</div>
-<p class="error" id="error" hidden></p>
+<main>
+  <h1>Authorize application</h1>
+  <p>An application is requesting access to your Stockroom account.</p>
+
+  <p id="client-id"></p>
+  <p>Requested permissions:</p>
+  <ul id="scope-list"></ul>
+
+  <div>
+    <button id="approve" type="button">Approve</button>
+    <button id="deny" class="secondary" type="button">Deny</button>
+  </div>
+
+  <p class="error" id="error" role="alert" hidden></p>
+</main>
+
 <script>
+(() => {
   const params = new URLSearchParams(window.location.search);
   const scopes = (params.get("scope") || "").split(" ").filter(Boolean);
   const clientId = params.get("client_id") || "(unknown client)";
 
-  document.getElementById("client-id").textContent = "Client: " + clientId;
+  document.getElementById("client-id").textContent =
+    "Client ID: " + clientId;
 
   const list = document.getElementById("scope-list");
-  for (const scope of scopes.length ? scopes : ["(no scopes requested)"]) {
+
+  for (const scope of scopes.length ? scopes : ["No scopes specified"]) {
     const item = document.createElement("li");
     item.textContent = scope;
     list.appendChild(item);
   }
 
   const errorEl = document.getElementById("error");
+  const approveButton = document.getElementById("approve");
+  const denyButton = document.getElementById("deny");
 
   async function respond(accept) {
     errorEl.hidden = true;
+    approveButton.disabled = true;
+    denyButton.disabled = true;
+
     try {
       const response = await fetch("/api/auth/oauth2/consent", {
         method: "POST",
@@ -133,26 +298,28 @@ export function consentPage(): Response {
       const body = await response.json().catch(() => null);
 
       if (!response.ok || !body?.url) {
-        errorEl.textContent = body?.message || "Could not complete authorization.";
+        errorEl.textContent =
+          body?.message || "Could not complete authorization.";
         errorEl.hidden = false;
         return;
       }
 
-      window.location.href = body.url;
+      window.location.assign(body.url);
     } catch {
       errorEl.textContent = "Network error. Please try again.";
       errorEl.hidden = false;
+    } finally {
+      approveButton.disabled = false;
+      denyButton.disabled = false;
     }
   }
 
-  document.getElementById("approve").addEventListener("click", () => respond(true));
-  document.getElementById("deny").addEventListener("click", () => respond(false));
+  approveButton.addEventListener("click", () => respond(true));
+  denyButton.addEventListener("click", () => respond(false));
+})();
 </script>
 </body>
 </html>`;
 
-  return new Response(html, {
-    status: 200,
-    headers: { "content-type": "text/html; charset=utf-8" }
-  });
+  return htmlResponse(html);
 }

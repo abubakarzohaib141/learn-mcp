@@ -1,4 +1,4 @@
 BETTER_AUTH_URL=http://localhost:8787
-BETTER_AUTH_SECRET=replace-with-a-long-random-secret
+BETTER_AUTH_SECRET=p46uxIv23aMnc63UDo+CGBLEgVD8de4knVyTMvkT2Wg=
 CIMD_SIDECAR_URL=http://localhost:8080
-CIMD_SIDECAR_HMAC_SECRET=replace-with-a-long-random-secret-at-least-32-chars
+CIMD_SIDECAR_HMAC_SECRET=YOUR_SHARED_SECRET_AT_LEAST_32_CHARACTERS

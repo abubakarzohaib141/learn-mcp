@@ -167,27 +167,36 @@ describe("OAuth authorization_code flow end-to-end", () => {
     expect(tokenBody.access_token).toBeTruthy();
     expect(tokenBody.token_type.toLowerCase()).toBe("bearer");
 
-    // 10. That access token actually authorizes a real /mcp call: no 401 and
-    // no WWW-Authenticate challenge, meaning `requireMcpAuth` verified it.
-    // (Getting the MCP JSON-RPC session itself to a clean 200 needs a full
-    // `initialize` handshake first, which is MCP transport conformance, not
-    // part of what this audit is checking.)
+    // 10. The fresh token authorizes a successful modern MCP request.
     const mcpResponse = await SELF.fetch("http://localhost:8787/mcp", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${tokenBody.access_token}`,
         accept: "application/json, text/event-stream",
+        "mcp-method": "tools/list",
         "mcp-protocol-version": "2026-07-28"
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: 1,
-        method: "tools/list"
+        method: "tools/list",
+        params: {
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {}
+          }
+        }
       })
     });
-    expect(mcpResponse.status).not.toBe(401);
+    expect(mcpResponse.status).toBe(200);
     expect(mcpResponse.headers.get("www-authenticate")).toBeNull();
+    expect(await mcpResponse.json()).toMatchObject({
+      result: { tools: expect.arrayContaining([
+        expect.objectContaining({ name: "list_notes" }),
+        expect.objectContaining({ name: "list_company_members" })
+      ]) }
+    });
   });
 
   it("denies consent and redirects back without an authorization code", async () => {

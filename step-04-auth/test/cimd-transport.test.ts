@@ -46,6 +46,37 @@ describe("cimd-transport", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it.each([301, 302, 303, 307, 308])("refuses provider redirects with HTTP %i", async (status) => {
+    const fetchSpy = vi.fn(async () => new Response(null, {
+      status,
+      headers: { location: "https://example.com/other.json" }
+    }));
+    globalThis.fetch = fetchSpy;
+
+    const response = await fetchClientMetadataResource("https://chatgpt.com/oauth/client.json");
+
+    expect(response.status).toBe(502);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({ redirect: "manual" }));
+  });
+
+  it("revalidates a trusted document directly and preserves a 304", async () => {
+    const fetchSpy = vi.fn(async (_target: URL, init: RequestInit) => {
+      const headers = new Headers(init.headers);
+      expect(headers.get("if-none-match")).toBe('"cached"');
+      expect(headers.has("authorization")).toBe(false);
+      return new Response(null, { status: 304, headers: { etag: '"cached"' } });
+    });
+    globalThis.fetch = fetchSpy as typeof fetch;
+
+    const response = await fetchClientMetadataResource("https://claude.ai/oauth/mcp-oauth-client-metadata", {
+      headers: { "if-none-match": '"cached"', authorization: "Bearer test-only" }
+    });
+
+    expect(response.status).toBe(304);
+    expect(response.headers.get("etag")).toBe('"cached"');
+  });
+
   it("returns a 400 without calling fetch when the target URL is not https", async () => {
     const fetchSpy = vi.fn();
     globalThis.fetch = fetchSpy as unknown as typeof fetch;

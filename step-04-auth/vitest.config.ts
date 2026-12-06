@@ -13,10 +13,8 @@ export default defineConfig({
         },
         miniflare: {
           bindings: {
-            TEST_D1_MIGRATIONS: migrations,
             BETTER_AUTH_URL: "http://localhost:8787",
-            BETTER_AUTH_SECRET:
-              "test-only-better-auth-secret-do-not-use-in-production"
+            TEST_D1_MIGRATIONS: migrations
           }
         }
       };

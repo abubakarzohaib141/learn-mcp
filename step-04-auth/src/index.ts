@@ -4,6 +4,7 @@ import {
   ResourceTemplate,
   createMcpHandler
 } from "@modelcontextprotocol/server";
+
 import { requireMcpAuth } from "@better-auth/mcp";
 import { z } from "zod/v4";
 
@@ -45,7 +46,7 @@ function createServer(identity: TenantIdentity) {
 
       return {
         content: [{
-          type: "text" as const,
+          type: "text",
           text: JSON.stringify(notes, null, 2)
         }]
       };
@@ -66,17 +67,14 @@ function createServer(identity: TenantIdentity) {
 
       if (!note) {
         return {
-          content: [{
-            type: "text" as const,
-            text: "Note not found."
-          }],
+          content: [{ type: "text", text: "Note not found." }],
           isError: true
         };
       }
 
       return {
         content: [{
-          type: "text" as const,
+          type: "text",
           text: JSON.stringify(note, null, 2)
         }]
       };
@@ -103,7 +101,7 @@ function createServer(identity: TenantIdentity) {
 
       return {
         content: [{
-          type: "text" as const,
+          type: "text",
           text: JSON.stringify(note, null, 2)
         }]
       };
@@ -124,17 +122,14 @@ function createServer(identity: TenantIdentity) {
 
       if (!deleted) {
         return {
-          content: [{
-            type: "text" as const,
-            text: "Note not found."
-          }],
+          content: [{ type: "text", text: "Note not found." }],
           isError: true
         };
       }
 
       return {
         content: [{
-          type: "text" as const,
+          type: "text",
           text: JSON.stringify({
             id,
             deleted: true,
@@ -244,9 +239,7 @@ const protectedMcpHandler = requireMcpAuth(
     const userId = claims.sub;
 
     if (!userId) {
-      return new Response("Unauthorized", {
-        status: 401
-      });
+      return new Response("Unauthorized", { status: 401 });
     }
 
     const identity = await resolveTenant(userId);
@@ -259,28 +252,19 @@ const protectedMcpHandler = requireMcpAuth(
 
     const handler = createMcpHandler(
       () => createServer(identity),
-      {
-        legacy: "reject"
-      }
+      { legacy: "reject" }
     );
 
     return handler.fetch(request);
   },
-  {
-    resource
-  }
+  { resource }
 );
 
-// Claude.ai and ChatGPT run their MCP connector from inside the browser, so
-// cross-origin fetches to /mcp, the OAuth endpoints and the discovery
-// documents need CORS headers for the browser to read the response. There's
-// no cross-origin cookie session to protect here (MCP auth is bearer-token
-// only), so a permissive origin is the same tradeoff MCP SDKs themselves make
-// for their own metadata responses.
 function withCors(response: Response): Response {
   const headers = new Headers(response.headers);
   headers.set("Access-Control-Allow-Origin", "*");
   headers.append("Vary", "Origin");
+
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -289,13 +273,17 @@ function withCors(response: Response): Response {
 }
 
 function corsPreflightResponse(request: Request): Response {
-  const requestedHeaders = request.headers.get("access-control-request-headers");
+  const requestedHeaders =
+    request.headers.get("access-control-request-headers");
+
   return new Response(null, {
     status: 204,
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, HEAD, OPTIONS",
-      ...(requestedHeaders ? { "Access-Control-Allow-Headers": requestedHeaders } : {}),
+      ...(requestedHeaders
+        ? { "Access-Control-Allow-Headers": requestedHeaders }
+        : {}),
       Vary: "Origin, Access-Control-Request-Headers"
     }
   });
@@ -313,9 +301,6 @@ export default {
       url.pathname.startsWith("/api/auth/") ||
       url.pathname.startsWith("/.well-known/")
     ) {
-      // RFC 8414 / RFC 9728 require the OAuth discovery documents at the
-      // literal domain root, not under Better Auth's own basePath, so these
-      // requests must reach auth.handler too for MCP clients to find them.
       return withCors(await auth.handler(request));
     }
 
@@ -323,9 +308,6 @@ export default {
       return withCors(await protectedMcpHandler(request));
     }
 
-    // Better Auth's oauth-provider redirects here mid-flow (see auth.ts's
-    // mcp() config: loginPage/consentPage) but renders no UI itself — these
-    // routes are what let the authorization_code flow actually complete.
     if (url.pathname === "/sign-in" && request.method === "GET") {
       return signInPage();
     }
@@ -341,8 +323,6 @@ export default {
       );
     }
 
-    return new Response("Not found", {
-      status: 404
-    });
+    return new Response("Not found", { status: 404 });
   }
 } satisfies ExportedHandler;
