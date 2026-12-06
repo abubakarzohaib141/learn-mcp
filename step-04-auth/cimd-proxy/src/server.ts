@@ -29,6 +29,7 @@ export interface RawProxyConfig {
 
 export function resolveConfig(raw: RawProxyConfig): ProxyConfig {
   const hmacSecret = raw.hmacSecret;
+
   if (!hmacSecret || hmacSecret.length < MIN_HMAC_SECRET_LENGTH) {
     throw new Error(
       `CIMD_PROXY_HMAC_SECRET must be set and at least ${MIN_HMAC_SECRET_LENGTH} characters long.`
@@ -36,11 +37,13 @@ export function resolveConfig(raw: RawProxyConfig): ProxyConfig {
   }
 
   const maxClockSkewMs = Number(raw.maxClockSkewMs ?? 60_000);
+
   if (!Number.isFinite(maxClockSkewMs) || maxClockSkewMs <= 0) {
     throw new Error("CIMD_PROXY_MAX_CLOCK_SKEW_MS must be a positive number.");
   }
 
   const maxResponseBytes = Number(raw.maxResponseBytes ?? 5120);
+
   if (
     !Number.isFinite(maxResponseBytes) ||
     maxResponseBytes <= 0 ||
@@ -52,6 +55,7 @@ export function resolveConfig(raw: RawProxyConfig): ProxyConfig {
   }
 
   const upstreamTimeoutMs = Number(raw.upstreamTimeoutMs ?? 10_000);
+
   if (!Number.isFinite(upstreamTimeoutMs) || upstreamTimeoutMs <= 0) {
     throw new Error("CIMD_PROXY_UPSTREAM_TIMEOUT_MS must be a positive number.");
   }
@@ -65,49 +69,89 @@ export function resolveConfig(raw: RawProxyConfig): ProxyConfig {
   };
 }
 
-function sign(secret: string, method: string, path: string, timestamp: string, bodyHash: string): string {
+function sign(
+  secret: string,
+  method: string,
+  path: string,
+  timestamp: string,
+  bodyHash: string
+): string {
   const message = `${method}\n${path}\n${timestamp}\n${bodyHash}`;
-  return createHmac("sha256", secret).update(message).digest("hex");
+
+  return createHmac("sha256", secret)
+    .update(message)
+    .digest("hex");
 }
 
 function safeEqual(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
+
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
 }
 
-async function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
+async function readBody(
+  req: IncomingMessage,
+  limit: number
+): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let total = 0;
+
   for await (const chunk of req) {
-    total += (chunk as Buffer).length;
-    if (total > limit) throw new Error("Request body too large.");
-    chunks.push(chunk as Buffer);
+    const buffer = Buffer.isBuffer(chunk)
+      ? chunk
+      : Buffer.from(chunk);
+
+    total += buffer.length;
+
+    if (total > limit) {
+      throw new Error("Request body too large.");
+    }
+
+    chunks.push(buffer);
   }
+
   return Buffer.concat(chunks);
 }
 
 function flattenHeaders(headers: Headers): Record<string, string> {
-  const HOP_BY_HOP = new Set(["connection", "transfer-encoding", "keep-alive"]);
+  const HOP_BY_HOP = new Set([
+    "connection",
+    "transfer-encoding",
+    "keep-alive"
+  ]);
+
   const out: Record<string, string> = {};
+
   for (const [key, value] of headers) {
-    if (!HOP_BY_HOP.has(key.toLowerCase())) out[key] = value;
+    if (!HOP_BY_HOP.has(key.toLowerCase())) {
+      out[key] = value;
+    }
   }
+
   return out;
 }
 
+function sendBadGateway(res: ServerResponse): void {
+  if (res.destroyed || res.headersSent) {
+    return;
+  }
+
+  res.writeHead(502).end();
+}
+
 export function createProxyServer(config: ProxyConfig) {
-  // Rejects an exact replay of a previously accepted signed request within
-  // the clock-skew window. Scoped to this server instance; bounded by
-  // request volume over roughly 2x the skew window, swept on each request.
+  // Prevent exact replay of a previously accepted signed request.
+  // Entries expire after twice the allowed clock-skew window.
   const seenSignatures = new Map<string, number>();
 
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     req.on("error", () => {
-      /* client disconnected or reset the connection; nothing to do */
+      // The client disconnected or reset the request.
     });
+
     res.on("error", () => {
-      /* client disconnected before the response could be written */
+      // The client disconnected before the response completed.
     });
 
     if (req.method !== "POST" || req.url !== PROXY_PATH) {
@@ -116,10 +160,13 @@ export function createProxyServer(config: ProxyConfig) {
     }
 
     let rawBody: Buffer;
+
     try {
       rawBody = await readBody(req, MAX_REQUEST_BODY_BYTES);
     } catch {
-      res.writeHead(413).end();
+      if (!res.destroyed) {
+        res.writeHead(413).end();
+      }
       return;
     }
 
@@ -132,13 +179,23 @@ export function createProxyServer(config: ProxyConfig) {
     }
 
     const skew = Math.abs(Date.now() - Number(timestamp));
+
     if (!Number.isFinite(skew) || skew > config.maxClockSkewMs) {
       res.writeHead(401).end();
       return;
     }
 
-    const bodyHash = createHash("sha256").update(rawBody).digest("hex");
-    const expected = sign(config.hmacSecret, "POST", PROXY_PATH, timestamp, bodyHash);
+    const bodyHash = createHash("sha256")
+      .update(rawBody)
+      .digest("hex");
+
+    const expected = sign(
+      config.hmacSecret,
+      "POST",
+      PROXY_PATH,
+      timestamp,
+      bodyHash
+    );
 
     if (!safeEqual(expected, signature)) {
       res.writeHead(401).end();
@@ -146,16 +203,29 @@ export function createProxyServer(config: ProxyConfig) {
     }
 
     const now = Date.now();
+
     for (const [sig, expiry] of seenSignatures) {
-      if (expiry <= now) seenSignatures.delete(sig);
+      if (expiry <= now) {
+        seenSignatures.delete(sig);
+      }
     }
+
     if (seenSignatures.has(signature)) {
       res.writeHead(401).end();
       return;
     }
-    seenSignatures.set(signature, now + config.maxClockSkewMs * 2);
 
-    let payload: { url?: string; method?: string; headers?: Record<string, string> };
+    seenSignatures.set(
+      signature,
+      now + config.maxClockSkewMs * 2
+    );
+
+    let payload: {
+      url?: string;
+      method?: string;
+      headers?: Record<string, string>;
+    };
+
     try {
       payload = JSON.parse(rawBody.toString("utf8"));
     } catch {
@@ -163,14 +233,22 @@ export function createProxyServer(config: ProxyConfig) {
       return;
     }
 
-    const { url, method = "GET", headers = {} } = payload;
+    const {
+      url,
+      method = "GET",
+      headers = {}
+    } = payload;
 
-    if (typeof url !== "string" || !ALLOWED_METHODS.has(method)) {
+    if (
+      typeof url !== "string" ||
+      !ALLOWED_METHODS.has(method)
+    ) {
       res.writeHead(400).end();
       return;
     }
 
     let target: URL;
+
     try {
       target = new URL(url);
     } catch {
@@ -184,60 +262,145 @@ export function createProxyServer(config: ProxyConfig) {
     }
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(
-      () => controller.abort(new Error("Upstream request timed out")),
-      config.upstreamTimeoutMs
-    );
-    const onClientClose = () => controller.abort(new Error("Client disconnected"));
-    req.once("close", onClientClose);
+
+    const timeoutId = setTimeout(() => {
+      controller.abort(new Error("Upstream request timed out"));
+    }, config.upstreamTimeoutMs);
+
+    // A response close before writableEnded means the client
+    // disconnected before receiving the complete response.
+    const onResponseClose = () => {
+      if (!res.writableEnded && !controller.signal.aborted) {
+        controller.abort(new Error("Client disconnected"));
+      }
+    };
+
+    res.once("close", onResponseClose);
 
     let upstream: Response;
-    try {
-      upstream = await config.transport(target, { method, headers, signal: controller.signal });
-    } catch (error) {
-      console.error("CIMD proxy: upstream fetch failed:", error);
-      res.writeHead(502).end();
-      return;
-    } finally {
-      clearTimeout(timeoutId);
-      req.removeListener("close", onClientClose);
-    }
-
     const collected: Uint8Array[] = [];
     let total = 0;
     let oversized = false;
 
-    if (upstream.body && method !== "HEAD") {
-      const reader = upstream.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.byteLength;
-        if (total > config.maxResponseBytes) {
-          oversized = true;
-          await reader.cancel();
-          break;
-        }
-        collected.push(value);
+    try {
+      upstream = await config.transport(target, {
+        method,
+        headers,
+        signal: controller.signal
+      });
+
+      if (controller.signal.aborted) {
+        throw controller.signal.reason ??
+          new Error("Upstream request aborted");
       }
+
+      if (upstream.body && method !== "HEAD") {
+        const reader = upstream.body.getReader();
+
+        // Also cancel custom or non-standard transport streams
+        // when our timeout or client-disconnect signal fires.
+        const cancelReader = () => {
+          void reader.cancel(controller.signal.reason).catch(() => {
+            // The stream may already be closed or cancelled.
+          });
+        };
+
+        controller.signal.addEventListener(
+          "abort",
+          cancelReader,
+          { once: true }
+        );
+
+        try {
+          if (controller.signal.aborted) {
+            cancelReader();
+          }
+
+          while (true) {
+            const { done, value } = await reader.read();
+
+            if (done) {
+              break;
+            }
+
+            total += value.byteLength;
+
+            if (total > config.maxResponseBytes) {
+              oversized = true;
+
+              await reader.cancel().catch(() => {
+                // Ignore cancellation errors.
+              });
+
+              break;
+            }
+
+            collected.push(value);
+          }
+
+          if (controller.signal.aborted) {
+            throw controller.signal.reason ??
+              new Error("Upstream request aborted");
+          }
+        } finally {
+          controller.signal.removeEventListener(
+            "abort",
+            cancelReader
+          );
+        }
+      }
+
+      if (controller.signal.aborted) {
+        throw controller.signal.reason ??
+          new Error("Upstream request aborted");
+      }
+    } catch (error) {
+      console.error(
+        "CIMD proxy: upstream fetch failed:",
+        error
+      );
+
+      sendBadGateway(res);
+      return;
+    } finally {
+      // The timeout stays active through the complete body read.
+      clearTimeout(timeoutId);
+      res.removeListener("close", onResponseClose);
     }
 
-    if (oversized) {
-      res.writeHead(502).end();
+    if (res.destroyed) {
       return;
     }
 
-    res.writeHead(upstream.status, flattenHeaders(upstream.headers));
-    for (const chunk of collected) res.write(Buffer.from(chunk));
+    if (oversized) {
+      sendBadGateway(res);
+      return;
+    }
+
+    res.writeHead(
+      upstream.status,
+      flattenHeaders(upstream.headers)
+    );
+
+    for (const chunk of collected) {
+      if (res.destroyed) {
+        return;
+      }
+
+      res.write(Buffer.from(chunk));
+    }
+
     res.end();
   });
 }
 
 const isMainModule =
-  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isMainModule) {
   let config: ProxyConfig;
+
   try {
     config = resolveConfig({
       hmacSecret: process.env.CIMD_PROXY_HMAC_SECRET,
@@ -246,7 +409,11 @@ if (isMainModule) {
       upstreamTimeoutMs: process.env.CIMD_PROXY_UPSTREAM_TIMEOUT_MS
     });
   } catch (error) {
-    console.error("CIMD proxy: invalid configuration —", (error as Error).message);
+    console.error(
+      "CIMD proxy: invalid configuration:",
+      (error as Error).message
+    );
+
     process.exit(1);
   }
 
