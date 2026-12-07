@@ -1,0 +1,391 @@
+import { env } from "cloudflare:workers";
+import { createMcpHandler } from "agents/mcp/server";
+import { McpServer } from "@modelcontextprotocol/server";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
+import { requireMcpAuth } from "@better-auth/mcp";
+import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
+import { z } from "zod";
+import { auth, resource } from "./auth";
+import { companyPage, consentPage, signInPage } from "./auth-pages";
+import { listMemberships } from "./company-selection";
+import { resolveTenant, type TenantContext } from "./tenant";
+import { tenantDatabase } from "./tenant-router";
+import { forTenant } from "./database";
+import { registerWidgets, widgetUris } from "./widgets";
+import { workerEmbedder } from "./embeddings";
+import {
+  documentInput, documentOutput, embedPassages, findProducts, policyOutput, PolicyInputError,
+  productOutput, replaceDocument, searchInput, searchPolicies
+} from "./retrieval";
+import { getSettings, settingsSchema, updateSettings } from "./company-settings";
+import { inviteMember, memberEmail, removeMember } from "./company-members";
+import {
+  createOrder, createOrderInput, createOrderOutput, listOrders, listOrdersInput,
+  listOrdersOutput, OrderInputError, salesSummaryInput, salesSummaryOutput, summarizeSales
+} from "./orders";
+import {
+  answerQuestion, businessInput, businessOutput, compareDesigns, comparisonInput,
+  comparisonOutput, describeSchema, schemaOutput
+} from "./sales";
+
+function toolResult<T extends Record<string, unknown>>(data: T, summary: string) {
+  return {
+    content: [{ type: "text" as const, text: `${summary}\n${JSON.stringify(data)}` }],
+    structuredContent: data
+  };
+}
+
+const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+const companyWrite = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+
+function companyError(message: string) {
+  return { isError: true as const, content: [{ type: "text" as const, text: message }] };
+}
+
+const mcpHandler = createMcpHandler(({ authInfo }) => {
+  const verified = authInfo?.extra?.tenant as TenantContext | undefined;
+  if (!verified) throw new Error("Missing verified company.");
+  const context: TenantContext = verified;
+
+  async function salesResult<T extends Record<string, unknown>>(
+    access: "read" | "write",
+    run: (client: import("pg").Client, organizationId: string) => Promise<T>,
+    summarize: (data: T) => string
+  ) {
+    try {
+      const data = await forTenant(tenantDatabase(context, env), access, run);
+      return toolResult(data, summarize(data));
+    } catch (error) {
+      if (!(error instanceof OrderInputError)) console.error("Step 09 could not complete a sales query.");
+      const message = error instanceof OrderInputError ? error.message : access === "write"
+        ? "The order could not be confirmed. Retry the same order with the same request ID."
+        : "The sales database could not answer this request. Try again shortly.";
+      return { isError: true as const, content: [{ type: "text" as const, text: message }] };
+    }
+  }
+
+  const server = new McpServer({ name: "learn-mcp-step-09", version: "1.0.0" });
+  registerWidgets(server);
+
+  const embed = workerEmbedder(env.AI);
+
+  server.registerTool("search_sales_policy", {
+    description: "Find applicable passages in your company's sales policies. Answer only from passages that support the answer and cite document and line. If abstained or the passages do not answer the question, say it is not covered.",
+    inputSchema: searchInput,
+    outputSchema: policyOutput,
+    annotations: readOnly
+  }, async ({ query }) => {
+    try {
+      const [vector] = await embed([query]);
+      return salesResult("read", (client, orgId) => searchPolicies(client, orgId, vector), data => data.message);
+    } catch {
+      return companyError("Policy search could not embed the question. Try again shortly.");
+    }
+  });
+
+  server.registerTool("find_products", {
+    description: "Find products in your company's catalog by meaning. Cite the returned product name and ID. If abstained, say that no close match was found.",
+    inputSchema: searchInput,
+    outputSchema: productOutput,
+    annotations: readOnly
+  }, async ({ query }) => {
+    try {
+      const [vector] = await embed([query]);
+      return salesResult("read", (client, orgId) => findProducts(client, orgId, vector),
+        data => data.abstained ? "No close catalog match." : "Cite the product name and ID for each recommendation.");
+    } catch {
+      return companyError("Product search could not embed the question. Try again shortly.");
+    }
+  });
+
+  server.registerTool("add_policy_document", {
+    description: "Admin only. Replace one named policy document for the connected company. Provide at most 12,000 characters and 20 rules, one rule per line.",
+    inputSchema: documentInput,
+    outputSchema: documentOutput,
+    annotations: { ...companyWrite, destructiveHint: true }
+  }, async ({ document, content }) => {
+    if (context.role !== "admin") return companyError("403 Forbidden: This action requires a company admin.");
+    try {
+      const passages = await embedPassages(content, embed);
+      const current = await resolveTenant(context.userId, context.orgId);
+      if (current?.role !== "admin") return companyError("403 Forbidden: This action requires a company admin.");
+      const data = await forTenant(tenantDatabase(current, env), "write",
+        (client, orgId) => replaceDocument(client, orgId, document, passages));
+      return toolResult(data, "Saved the policy document and its cited passages.");
+    } catch (error) {
+      return companyError(error instanceof PolicyInputError ? error.message : "Could not save the policy document. Try again shortly.");
+    }
+  });
+
+  async function companyResult<T extends Record<string, unknown>>(
+    adminOnly: boolean, run: () => Promise<T | undefined>, summary: string, emptyMessage?: string
+  ) {
+    if (adminOnly && context.role !== "admin") {
+      return companyError("403 Forbidden: This action requires a company admin.");
+    }
+    try {
+      const data = await run();
+      return data ? toolResult(data, summary) : companyError(emptyMessage ?? "The action could not be completed.");
+    } catch {
+      console.error("Step 09 could not complete a company operation.");
+      return companyError("The company operation could not be confirmed. Try again shortly.");
+    }
+  }
+
+  server.registerTool("list_my_companies", {
+    description: "List your current companies and roles. Reconnect to choose another company.",
+    inputSchema: z.strictObject({}),
+    outputSchema: z.object({
+      companies: z.array(z.object({ name: z.string(), role: z.string(), connected: z.boolean() }))
+    }),
+    annotations: readOnly
+  }, () => companyResult(false, async () => ({
+    companies: (await listMemberships(context.userId)).map(company => ({
+      name: company.name, role: company.role, connected: company.id === context.orgId
+    }))
+  }), "Reconnect to choose another company."));
+
+  server.registerTool("get_company_settings", {
+    description: "Read your connected company's preferred currency, fiscal year start month and sales threshold. Sales tools continue to report stored USD amounts.",
+    inputSchema: z.strictObject({}),
+    outputSchema: settingsSchema,
+    annotations: readOnly
+  }, () => companyResult(false, () => getSettings(context, env), "Returned company settings."));
+
+  server.registerTool("update_company_settings", {
+    description: "Admin only. Replace all three company settings. Use a three-letter currency code, month 1–12 and a nonnegative decimal string for the sales threshold.",
+    inputSchema: settingsSchema,
+    outputSchema: settingsSchema,
+    annotations: { ...companyWrite, destructiveHint: true, idempotentHint: true }
+  }, input => companyResult(true, () => updateSettings(context, env, input), "Updated company settings."));
+
+  server.registerTool("invite_member", {
+    description: "Admin only. Invite an email address as a regular member. Share the returned link with the intended recipient, who must sign in with that verified email.",
+    inputSchema: memberEmail,
+    outputSchema: z.object({ invitation_url: z.url() }),
+    annotations: companyWrite
+  }, input => companyResult(true, async () => {
+    const id = await inviteMember(context, input.email);
+    if (!id) return;
+    const link = new URL("/accept-invitation", resource);
+    link.searchParams.set("id", id);
+    return { invitation_url: link.href };
+  }, "Invitation link ready. Stockroom does not send email.", "Could not invite this address. Check whether it is already a member."));
+
+  server.registerTool("remove_member", {
+    description: "Admin only. Remove another member from the connected company by email. The member's access is revoked on their next request.",
+    inputSchema: memberEmail,
+    outputSchema: z.object({ removed: z.literal(true) }),
+    annotations: { ...companyWrite, destructiveHint: true }
+  }, input => companyResult(true, async () => {
+    if (await removeMember(context, input.email)) return { removed: true as const };
+  }, "Removed the member from this company.", "No removable member matches that email in this company."));
+
+  server.registerTool("describe_schema", {
+    description: "Explain the Stockroom sales tables and their columns and keys. Returns schema metadata only.",
+    inputSchema: z.strictObject({}),
+    outputSchema: schemaOutput,
+    annotations: readOnly
+  }, () => salesResult("read", describeSchema, data => `Returned ${data.tables.length} sales table definitions.`));
+
+  server.registerTool("answer_business_question", {
+    description: "Answer a predefined Stockroom sales question for your company. Use the month filter for questions about a specific month and state the reporting period.",
+    inputSchema: businessInput,
+    outputSchema: businessOutput,
+    annotations: readOnly
+  }, input => salesResult("read",
+    (client, tenantId) => answerQuestion(client, tenantId, input),
+    data => `Returned ${data.rows.length} rows in USD for ${data.question}.`
+  ));
+
+  server.registerTool("compare_designs", {
+    description: "Compare monthly revenue or revenue by city in the original spreadsheet and normalized sales tables. Use revenue_by_city to explain conflicting customer cities.",
+    inputSchema: comparisonInput,
+    outputSchema: comparisonOutput,
+    annotations: readOnly
+  }, input => salesResult("read",
+    (client, tenantId) => compareDesigns(client, tenantId, input),
+    data => `Found ${data.conflicts.length} conflicting customer city records and ${data.grouped_rows} grouped spreadsheet rows.`
+  ));
+
+  registerAppTool(server, "list_orders", {
+    description: "Show recent orders as an interactive table. Filter by dates, customer or product, and pass next_cursor with the same filters for the next page.",
+    _meta: { ui: { resourceUri: widgetUris.orders } },
+    inputSchema: listOrdersInput,
+    outputSchema: listOrdersOutput,
+    annotations: readOnly
+  }, input => salesResult("read",
+    (client, tenantId) => listOrders(client, tenantId, input),
+    data => `Returned ${data.orders.length} orders in USD.`
+  ));
+
+  registerAppTool(server, "get_sales_summary", {
+    description: "Chart company revenue by month, product or customer. Use this for visual revenue trends and rankings in USD.",
+    _meta: { ui: { resourceUri: widgetUris.sales } },
+    inputSchema: salesSummaryInput,
+    outputSchema: salesSummaryOutput,
+    annotations: readOnly
+  }, input => salesResult("read",
+    (client, tenantId) => summarizeSales(client, tenantId, input),
+    data => `Returned ${data.rows.length} revenue totals grouped by ${data.group_by}.`
+  ));
+
+  server.registerTool("create_order", {
+    _meta: { ui: { visibility: ["model", "app"] } },
+    description: "Record a confirmed order for an existing customer with existing product IDs. For an interactive form, call open_order_form instead. Use a fresh request ID for a new order and reuse it on retry. The server uses catalog prices.",
+    inputSchema: createOrderInput,
+    outputSchema: createOrderOutput,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  }, input => salesResult("write",
+    (client, tenantId) => createOrder(client, tenantId, input),
+    data => data.reused ? `Order ${data.order_id} was already recorded.` : `Created order ${data.order_id}.`
+  ));
+
+  registerAppTool(server, "open_order_form", {
+    description: "Open a blank interactive form so the user can review and submit a Stockroom order. This tool does not create an order.",
+    inputSchema: z.strictObject({}),
+    outputSchema: z.object({ message: z.string() }),
+    _meta: { ui: { resourceUri: widgetUris.orderForm } },
+    annotations: readOnly
+  }, () => {
+    const message = "Use the order form to enter a customer ID, date, product IDs, and quantities. If the form is unavailable, ask for those details and confirm them before calling create_order.";
+    return toolResult({ message }, message);
+  });
+
+  return server;
+}, {
+  legacy: "reject",
+  corsOptions: false,
+  allowedOriginHostnames: [
+    new URL(resource).hostname,
+    "localhost",
+    "127.0.0.1",
+    "chatgpt.com",
+    "claude.ai"
+  ]
+});
+
+const protectedMcpHandler = requireMcpAuth(
+  auth,
+  async (request, claims) => {
+    if (!claims.sub || typeof claims.org_id !== "string") {
+      return new Response("Forbidden: Reconnect with an active company membership.", { status: 403 });
+    }
+
+    const identity = await resolveTenant(claims.sub, claims.org_id);
+    if (!identity) {
+      return new Response("Forbidden: No company membership.", { status: 403 });
+    }
+
+    return mcpHandler.fetch(request, {
+      authInfo: {
+        token: request.headers.get("authorization")?.split(" ")[1] ?? "",
+        clientId: typeof claims.client_id === "string" ? claims.client_id : "",
+        scopes: typeof claims.scope === "string" ? claims.scope.split(" ") : [],
+        extra: { tenant: identity }
+      }
+    });
+  },
+  { resource, requiredScopes: ["mcp:tools"] }
+);
+function withCors(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", "*");
+  headers.append("Vary", "Origin");
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+
+function corsPreflightResponse(request: Request): Response {
+  const requestedHeaders =
+    request.headers.get("access-control-request-headers");
+
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, HEAD, OPTIONS",
+      ...(requestedHeaders
+        ? { "Access-Control-Allow-Headers": requestedHeaders }
+        : {}),
+      Vary: "Origin, Access-Control-Request-Headers"
+    }
+  });
+}
+
+export default {
+  async fetch(request: Request): Promise<Response> {
+    if (request.method === "OPTIONS") {
+      return corsPreflightResponse(request);
+    }
+
+    const url = new URL(request.url);
+
+    if (
+      url.pathname.startsWith("/api/auth/") ||
+      url.pathname.startsWith("/.well-known/")
+    ) {
+      return withCors(await auth.handler(request));
+    }
+
+    if (url.pathname === "/mcp") {
+      return withCors(await protectedMcpHandler(request));
+    }
+
+    if (url.pathname === "/sign-in" && request.method === "GET") {
+      return signInPage();
+    }
+
+    if (url.pathname === "/consent" && request.method === "GET") {
+      return consentPage();
+    }
+
+    if (url.pathname === "/accept-invitation") {
+      const id = z.uuid().safeParse(url.searchParams.get("id"));
+      const headers = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
+      if (!id.success) return new Response("Invalid invitation link.", { status: 400, headers });
+      if (request.method === "GET") {
+        const session = await auth.api.getSession({ headers: request.headers });
+        const body = session
+          ? '<form method="post"><button type="submit">Accept invitation</button></form>'
+          : '<p><a href="/sign-in">Sign in</a>, then reopen the invitation link.</p>';
+        return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><title>Stockroom invitation</title><h1>Company invitation</h1>' + body + '</html>', {
+          headers: { ...headers, "Content-Type": "text/html; charset=utf-8" }
+        });
+      }
+      if (request.method !== "POST") return new Response("Method not allowed.", { status: 405, headers });
+      if (request.headers.get("origin") !== new URL(resource).origin) {
+        return new Response("Forbidden.", { status: 403, headers });
+      }
+      const response = await auth.api.acceptInvitation({
+        headers: request.headers, body: { invitationId: id.data }, asResponse: true
+      });
+      if (!response.ok) {
+        return new Response("Sign in with the verified email on a valid invitation link.", { status: response.status, headers });
+      }
+      return new Response("Invitation accepted. Reconnect in your MCP client to choose this company.", { headers });
+    }
+
+    if (url.pathname === "/choose-company" && request.method === "GET") {
+      if (!await verifyOAuthQueryParams(url.search.slice(1), env.BETTER_AUTH_SECRET)) {
+        return new Response("This connection request is invalid or expired. Reconnect to Stockroom.", { status: 400 });
+      }
+      const session = await auth.api.getSession({ headers: request.headers });
+      if (!session) return new Response("Sign in again to continue connecting.", { status: 401 });
+      return companyPage(await listMemberships(session.user.id));
+    }
+
+    if (url.pathname === "/") {
+      return new Response(
+        "Learn MCP Step 09 - Stockroom Sales",
+        { status: 200 }
+      );
+    }
+
+    return new Response("Not found", { status: 404 });
+  }
+} satisfies ExportedHandler;

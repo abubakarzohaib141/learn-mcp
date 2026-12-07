@@ -1,0 +1,176 @@
+import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
+import { useRef, useState, type FormEvent } from "react";
+import { createRoot } from "react-dom/client";
+import type { z } from "zod";
+import type { createOrderInput, createOrderOutput, listOrdersOutput, salesSummaryOutput } from "../src/orders";
+
+type Orders = z.infer<typeof listOrdersOutput>;
+type Summary = z.infer<typeof salesSummaryOutput>;
+type Order = z.infer<typeof createOrderInput>;
+type Receipt = z.infer<typeof createOrderOutput>;
+const usd = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
+
+function OrdersTable({ data }: { data: Orders }) {
+  const [highestFirst, setHighestFirst] = useState(false);
+  const rows = highestFirst ? [...data.orders].sort((a, b) => Number(b.total) - Number(a.total)) : data.orders;
+  return <section aria-labelledby="orders-title">
+    <header><h1 id="orders-title">Orders</h1><span>{rows.length} on this page</span></header>
+    {rows.length ? <>
+      <button type="button" className="quiet" aria-pressed={highestFirst} onClick={() => setHighestFirst(value => !value)}>
+        Sort by highest total
+      </button>
+      <div className="table-scroll" tabIndex={0} aria-label="Order results">
+        <table>
+          <thead><tr><th scope="col">Order</th><th scope="col">Date</th><th scope="col">Customer</th><th scope="col" className="amount" aria-sort={highestFirst ? "descending" : "none"}>Total</th></tr></thead>
+          <tbody>{rows.map(order => <tr key={order.order_id}>
+            <td>#{order.order_id}</td><td>{order.sold_on}</td><td>{order.customer_name}</td>
+            <td className="amount">{usd.format(Number(order.total))}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </> : <p>No orders matched.</p>}
+  </section>;
+}
+
+function SalesChart({ data }: { data: Summary }) {
+  const [showTable, setShowTable] = useState(false);
+  const labels = { month: "month", product: "product_name", customer: "customer_name" } as const;
+  const rows = data.rows.map(row => ({
+    label: String(row[labels[data.group_by]] ?? ""),
+    revenue: Number(row.revenue)
+  })).filter(row => row.label && Number.isFinite(row.revenue) && row.revenue >= 0);
+  if (data.group_by === "month") rows.sort((a, b) => a.label.localeCompare(b.label));
+  const maximum = Math.max(1, ...rows.map(row => row.revenue));
+  return <section aria-labelledby="sales-title">
+    <header><h1 id="sales-title">Revenue by {data.group_by}</h1><span>USD</span></header>
+    {rows.length ? <>
+      <button type="button" className="quiet" aria-pressed={showTable} onClick={() => setShowTable(value => !value)}>Show as table</button>
+      {showTable ? <table>
+        <thead><tr><th scope="col">{data.group_by}</th><th scope="col" className="amount">Revenue</th></tr></thead>
+        <tbody>{rows.map((row, i) => <tr key={i}><td>{row.label}</td><td className="amount">{usd.format(row.revenue)}</td></tr>)}</tbody>
+      </table> : <ul className="bars">{rows.map((row, i) => <li key={i}>
+        <div><span>{row.label}</span><strong>{usd.format(row.revenue)}</strong></div>
+        <div className="bar-track" aria-hidden="true"><span style={{ width: `${100 * row.revenue / maximum}%` }} /></div>
+      </li>)}</ul>}
+    </> : <p>No sales matched.</p>}
+  </section>;
+}
+
+function OrderForm({ app, ready }: { app: App; ready: boolean }) {
+  const [lines, setLines] = useState([1]);
+  const nextLine = useRef(2);
+  const pending = useRef(false);
+  const request = useRef<{ key: string; order: Order } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [receipt, setReceipt] = useState<Receipt>();
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!ready || pending.current || receipt) return;
+    const fields = new FormData(event.currentTarget);
+    const draft = {
+      customer_id: Number(fields.get("customer")),
+      sold_on: String(fields.get("date")),
+      items: lines.map(line => ({ product_id: Number(fields.get(`product-${line}`)), quantity: Number(fields.get(`quantity-${line}`)) }))
+    };
+    if (new Set(draft.items.map(item => item.product_id)).size !== draft.items.length) {
+      setError("List each product once with its total quantity.");
+      return;
+    }
+    const key = JSON.stringify(draft);
+    const submission = request.current?.key === key ? request.current :
+      { key, order: { ...draft, request_id: crypto.randomUUID() } };
+    request.current = submission;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await app.callServerTool({ name: "create_order", arguments: submission.order });
+      if (result.isError) {
+        const firstText = result.content?.find(item => item.type === "text");
+        setError(firstText?.text || "The order could not be confirmed. Retry with the same details.");
+        return;
+      }
+      const data = result.structuredContent as Receipt | undefined;
+      if (!data || data.request_id !== submission.order.request_id || !Number.isInteger(data.order_id)) {
+        setError("No receipt was returned. Retry with the same details.");
+        return;
+      }
+      setReceipt(data);
+    } catch {
+      setError("The connection interrupted the order. Retry with the same details.");
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <section aria-labelledby="form-title">
+    <header><h1 id="form-title">New order</h1></header>
+    {receipt ? <p role="status">Order #{receipt.order_id} recorded for {receipt.sold_on}. Total: {usd.format(Number(receipt.total))}.</p> :
+      <form onSubmit={submit}>
+        <fieldset disabled={!ready || busy}>
+          <legend>Order details</legend>
+          <div className="fields">
+            <label>Customer ID<input name="customer" type="number" min="1" max="2147483647" required /></label>
+            <label>Sale date<input name="date" type="date" required /></label>
+          </div>
+          {lines.map((line, i) => <fieldset className="line" key={line}>
+            <legend>Item {i + 1}</legend>
+            <div className="fields">
+              <label>Product ID<input name={`product-${line}`} type="number" min="1" max="2147483647" required /></label>
+              <label>Quantity<input name={`quantity-${line}`} type="number" min="1" max="10000" defaultValue="1" required /></label>
+            </div>
+            {lines.length > 1 && <button type="button" className="quiet" onClick={() => setLines(items => items.filter(item => item !== line))}>Remove item {i + 1}</button>}
+          </fieldset>)}
+          {lines.length < 25 && <button type="button" className="quiet" onClick={() => {
+            const line = nextLine.current++;
+            setLines(items => [...items, line]);
+          }}>Add another item</button>}
+          <button type="submit">{busy ? "Submitting…" : "Submit order"}</button>
+        </fieldset>
+      </form>}
+    {!ready && <p role="status">Connecting to Stockroom…</p>}
+    {error && <p role="alert" className="error">{error}</p>}
+  </section>;
+}
+
+const element = document.getElementById("root")!;
+const view = element.dataset.view;
+const root = createRoot(element);
+const app = new App({ name: "Stockroom", version: "1.0.0" }, {});
+let ready = false;
+let result: Parameters<NonNullable<typeof app.ontoolresult>>[0] | undefined;
+
+function render() {
+  if (result?.isError) {
+    const firstText = result.content?.find(item => item.type === "text");
+    root.render(<p role="alert" className="error">{firstText?.text || "The request could not be completed."}</p>);
+    return;
+  }
+  const data = result?.structuredContent;
+  if (view === "orderForm") root.render(<OrderForm app={app} ready={ready} />);
+  else if (view === "orders" && data && typeof data === "object" && "orders" in data && Array.isArray(data.orders)) {
+    root.render(<OrdersTable data={data as Orders} />);
+  } else if (view === "sales" && data && typeof data === "object" && "rows" in data && Array.isArray(data.rows)) {
+    root.render(<SalesChart data={data as Summary} />);
+  }
+  else root.render(<p role="status">{result ? "No data was returned for this view." : "Loading Stockroom data…"}</p>);
+}
+
+app.ontoolresult = value => { result = value; render(); };
+const updateTheme: NonNullable<typeof app.onhostcontextchanged> = context => {
+  if (context.theme) applyDocumentTheme(context.theme);
+  if (context.styles?.variables) applyHostStyleVariables(context.styles.variables);
+  const insets = context.safeAreaInsets;
+  if (insets) document.body.style.padding = `${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px`;
+};
+app.onhostcontextchanged = updateTheme;
+render();
+app.connect().then(() => {
+  ready = true;
+  const context = app.getHostContext();
+  if (context) updateTheme(context);
+  render();
+}).catch(() => root.render(<p role="alert" className="error">The widget could not connect. Use the chat response or try again.</p>));
