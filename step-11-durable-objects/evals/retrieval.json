@@ -1,0 +1,14 @@
+[
+  {"company":"shared","query":"What price break can a new buyer get?","expected":{"document":"Discounts","line":1}},
+  {"company":"shared","query":"Is there a deal for buying large quantities?","expected":{"document":"Discounts","line":2}},
+  {"company":"shared","query":"Can I send back an unsealed product?","expected":{"document":"Returns","line":1}},
+  {"company":"shared","query":"How long can I send back a sealed box?","expected":{"document":"Returns","line":2}},
+  {"company":"shared","query":"How soon must an invoice be settled?","expected":{"document":"Credit","line":1}},
+  {"company":"shared","query":"What is the orbital period of Neptune?","expected":"abstain"},
+  {"company":"enterprise","query":"What price break can a new buyer get?","expected":{"document":"Discounts","line":1}},
+  {"company":"enterprise","query":"Is there a deal for buying large quantities?","expected":{"document":"Discounts","line":2}},
+  {"company":"enterprise","query":"Can I send back an unsealed product?","expected":{"document":"Returns","line":1}},
+  {"company":"enterprise","query":"How long can I send back a sealed box?","expected":{"document":"Returns","line":2}},
+  {"company":"enterprise","query":"How soon must an invoice be settled?","expected":{"document":"Credit","line":1}},
+  {"company":"enterprise","query":"How many moons does Saturn have?","expected":"abstain"}
+]

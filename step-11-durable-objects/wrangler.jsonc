@@ -1,0 +1,65 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-11",
+	"account_id": "45963220b4a9f57a6bfdbc6b53f11ed5",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-07",
+	"alias": {
+		"zod/v4": "zod"
+	},
+	"secrets": {
+		"required": [
+			"BETTER_AUTH_SECRET"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-11-auth",
+			"database_id": "b10875db-af9a-454c-98f1-bfe0d9dc8ac6",
+			"migrations_dir": "drizzle"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "COMPANY_SETTINGS",
+			"id": "c4827de050bc4f649973276682780662"
+		}
+	],
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-11.mcp-459.workers.dev",
+		"CIMD_SIDECAR_URL": "http://localhost:8080"
+	},
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "fb0bc343144443dd97e15c8888f2da8f"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			"id": "8abdffcdfa674ab59017514d34acdee1"
+		}
+	],
+	"ai": {
+		"binding": "AI"
+	},
+	"build": {
+		"command": "npm run build:widgets"
+	},
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "USER_STATE",
+				"class_name": "UserState"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"UserState"
+			]
+		}
+	]
+}
