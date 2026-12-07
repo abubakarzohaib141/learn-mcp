@@ -19,6 +19,10 @@ Both clients cited **Discounts, line 1** for the first-purchase discount. The sh
 | ChatGPT | [5% citation](chatgpt.png) | [Off-topic question](chatgpt-abstention.png) | [12% citation](chatgpt-enterprise.png) |
 | Claude | [5% citation](claude.png) | [Off-topic question](claude-abstention.png) | [12% citation](claude-enterprise.png) |
 
+## Project defence
+
+[Watch the Step 08 project defence](https://youtu.be/Z5NSs6-LNEI)
+
 ## Setup order
 
 1. Install using `npm ci`, then run `npm run typecheck` and `npm test` from this folder.
@@ -32,3 +36,9 @@ Both clients cited **Discounts, line 1** for the first-purchase discount. The sh
 Use `EXPLAIN (ANALYZE, BUFFERS)` in a tenant-scoped read transaction on the same nearest-neighbor query used by the tool. A small tenant can be cheaper to scan exactly. HNSW can reduce search time as the table grows, but a shared index can return fewer matching rows when the company filter is selective. Measure recall and latency before changing the search strategy.
 
 A `vector(1024)` takes approximately 4.1 MB per 1,000 passages for the vectors alone, before text, row overhead and indexes. At 50 input tokens per passage and the published bge-m3 rate of $0.0118 per million input tokens, embedding 1,000 passages would cost about $0.00059 at that rate, before any free allowance. [Neon pgvector](https://neon.com/docs/extensions/pgvector) · [Workers AI bge-m3](https://developers.cloudflare.com/workers-ai/models/bge-m3/)
+
+## Reflection
+
+- I learned how Stockroom searches the connected company's policies by meaning and cites the exact document and line.
+- The hardest part was understanding why the right discount rule was missing. I checked the scores, lowered the cutoff from 0.60 to 0.55, and verified that all ten citations came back while both off-topic questions still abstained.
+- Next I want to learn how to show those answers and citations in an interactive MCP app.
