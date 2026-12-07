@@ -5,7 +5,7 @@ import { widgetHtml } from "../dist/widget-html";
 export const widgetUris = {
   orders: "ui://stockroom/orders.html",
   sales: "ui://stockroom/sales.html",
-  orderForm: "ui://stockroom/order-form.html"
+  orderForm: "ui://stockroom/order-form-v2.html"
 } as const;
 
 export function registerWidgets(server: McpServer) {

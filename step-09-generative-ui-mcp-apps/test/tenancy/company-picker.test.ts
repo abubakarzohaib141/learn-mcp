@@ -247,9 +247,9 @@ describe("Company selection in an OAuth connection", () => {
     expect(await resources.json()).toMatchObject({ result: { resources: expect.arrayContaining([
       expect.objectContaining({ uri: "ui://stockroom/orders.html" }),
       expect.objectContaining({ uri: "ui://stockroom/sales.html" }),
-      expect.objectContaining({ uri: "ui://stockroom/order-form.html" })
+      expect.objectContaining({ uri: "ui://stockroom/order-form-v2.html" })
     ]) } });
-    const widget = "ui://stockroom/order-form.html";
+    const widget = "ui://stockroom/order-form-v2.html";
     const rendered = await mcp(tokenA, second, undefined, { uri: widget }, "resources/read", widget);
     expect(await rendered.json()).toMatchObject({ result: { contents: [
       expect.objectContaining({ uri: widget, mimeType: "text/html;profile=mcp-app",

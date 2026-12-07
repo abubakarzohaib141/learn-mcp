@@ -106,33 +106,51 @@ function OrderForm({ app, ready }: { app: App; ready: boolean }) {
     }
   }
 
-  return <section aria-labelledby="form-title">
-    <header><h1 id="form-title">New order</h1></header>
-    {receipt ? <p role="status">Order #{receipt.order_id} recorded for {receipt.sold_on}. Total: {usd.format(Number(receipt.total))}.</p> :
+  return <section className="order-widget" aria-labelledby="form-title">
+    <header className="order-hero">
+      <div><h1 id="form-title">{receipt ? "Order confirmed" : "Create a sales order"}</h1>
+        <p>{receipt ? `Order #${receipt.order_id}` : "Add the customer, sale date, and products."}</p>
+      </div>
+      <div className="order-mark" aria-hidden="true">{receipt ? "✓" : <i />}</div>
+    </header>
+    {receipt ? <div role="status" className="order-receipt">
+      <dl>
+        <div><dt>Sale date</dt><dd>{receipt.sold_on}</dd></div>
+        <div><dt>Customer ID</dt><dd>{receipt.customer_id}</dd></div>
+        <div className="receipt-total"><dt>Order total</dt><dd>{usd.format(Number(receipt.total))}</dd></div>
+      </dl>
+    </div> :
       <form onSubmit={submit}>
-        <fieldset disabled={!ready || busy}>
-          <legend>Order details</legend>
-          <div className="fields">
-            <label>Customer ID<input name="customer" type="number" min="1" max="2147483647" required /></label>
-            <label>Sale date<input name="date" type="date" required /></label>
-          </div>
-          {lines.map((line, i) => <fieldset className="line" key={line}>
-            <legend>Item {i + 1}</legend>
+        <fieldset className="order-body" aria-label="Order details" disabled={!ready || busy} aria-busy={busy}>
+          <div className="order-panel">
+            <h2>Order details</h2>
             <div className="fields">
-              <label>Product ID<input name={`product-${line}`} type="number" min="1" max="2147483647" required /></label>
-              <label>Quantity<input name={`quantity-${line}`} type="number" min="1" max="10000" defaultValue="1" required /></label>
+              <label>Customer ID<input name="customer" type="number" min="1" max="2147483647" required /></label>
+              <label>Sale date<input name="date" type="date" required /></label>
             </div>
-            {lines.length > 1 && <button type="button" className="quiet" onClick={() => setLines(items => items.filter(item => item !== line))}>Remove item {i + 1}</button>}
-          </fieldset>)}
-          {lines.length < 25 && <button type="button" className="quiet" onClick={() => {
-            const line = nextLine.current++;
-            setLines(items => [...items, line]);
-          }}>Add another item</button>}
-          <button type="submit">{busy ? "Submitting…" : "Submit order"}</button>
+          </div>
+          <div className="order-panel">
+            <div className="order-panel-heading"><h2>Line items</h2><span>{lines.length} {lines.length === 1 ? "item" : "items"}</span></div>
+            {lines.map((line, i) => <fieldset className="order-line" key={line}>
+              <legend>Item {i + 1}</legend>
+              <div className="fields line-fields">
+                <label>Product ID<input name={`product-${line}`} type="number" min="1" max="2147483647" required /></label>
+                <label>Quantity<input name={`quantity-${line}`} type="number" min="1" max="10000" defaultValue="1" required /></label>
+              </div>
+              {lines.length > 1 && <button type="button" className="quiet remove-line" onClick={() => setLines(items => items.filter(item => item !== line))}>Remove item {i + 1}</button>}
+            </fieldset>)}
+            {lines.length < 25 && <button type="button" className="quiet add-line" onClick={() => {
+              const line = nextLine.current++;
+              setLines(items => [...items, line]);
+            }}><span aria-hidden="true">+</span> Add another item</button>}
+          </div>
+          {error && <p role="alert" className="error">{error}</p>}
+          <div className="order-footer">
+            <p>{ready ? "Total is calculated from the catalog prices." : "Connecting to Stockroom…"}</p>
+            <button type="submit">{busy ? "Submitting…" : "Submit order"}{!busy && <span aria-hidden="true"> →</span>}</button>
+          </div>
         </fieldset>
       </form>}
-    {!ready && <p role="status">Connecting to Stockroom…</p>}
-    {error && <p role="alert" className="error">{error}</p>}
   </section>;
 }
 
