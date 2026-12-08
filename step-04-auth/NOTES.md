@@ -27,18 +27,17 @@ The company and user IDs are resolved by the server from the authenticated ident
 
 ## Current implementation status
 
-- [x] D1 database created
-- [x] KV namespace created
-- [x] Better Auth configuration added
-- [x] Organization configuration added
-- [x] Tenant-scoped note operations added
-- [x] Admin-only membership tool added
-- [ ] Better Auth schema generated and applied
-- [ ] CIMD secure transport implemented
-- [ ] OAuth sign-in and consent screens completed
-- [ ] Authentication tests completed
-- [ ] Deployed and tested with Claude
-- [ ] Deployed and tested with ChatGPT
+- [x] D1 database and KV namespace configured (recorded above)
+- [x] Better Auth and organization plugin configured
+- [x] Tenant-scoped notes and admin-only membership tool implemented
+- [x] Better Auth schema and migration committed (`drizzle/0000_bored_hemingway.sql`)
+- [x] CIMD transport implemented (`src/cimd-transport.ts`)
+- [x] OAuth sign-in and consent pages implemented (`src/auth-pages.ts`)
+- [x] Authentication tests are present (`test/oauth-flow.test.ts`, `test/tenant-membership.test.ts`, `test/cimd-transport.test.ts`)
+- [x] Deployed and tested with Claude (recorded URL and screenshot above)
+- [x] Deployed and tested with ChatGPT (recorded URL and screenshot above)
+
+`npm test` passed: 6 test files and 37 tests passed (Vitest 4.1.12; 16.01 seconds, as reported in the terminal output).
 
 ## Reflection
 
