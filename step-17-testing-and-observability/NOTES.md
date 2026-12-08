@@ -25,10 +25,6 @@ src/index.ts (direct pg import)
 
 I removed the temporary import and reran the check successfully.
 
-## Project defence video
-
-Video link: _Add your Step 17 defence video link here._
-
 ## Reflection
 
 What I learned: I learned how Workers-runtime tests, structured logs, traces, and tenant-scoped tools work together to prove an MCP server is behaving safely.
