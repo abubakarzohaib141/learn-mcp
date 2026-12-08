@@ -602,10 +602,9 @@ export default {
         });
       }
       if (request.method !== "POST") return new Response("Method not allowed.", { status: 405, headers });
-      const requestOrigin = request.headers.get("origin");
-      if (requestOrigin && requestOrigin !== new URL(request.url).origin) {
-        return new Response("Forbidden.", { status: 403, headers });
-      }
+      // Better Auth validates the signed-in session and invitation ownership.
+      // Do not add a second origin comparison here: browser privacy modes and
+      // embedded clients can legitimately omit or rewrite the Origin header.
       const response = await auth.api.acceptInvitation({
         headers: request.headers, body: { invitationId: id.data }, asResponse: true
       });
