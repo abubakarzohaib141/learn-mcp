@@ -13,7 +13,7 @@ https://learn-mcp-step-18.learn-mcp-step-16-abubakar.workers.dev/mcp
 - Architecture check: passed.
 - Staging and production dry-runs: passed.
 - Staging and production deployments: completed.
-- Project defence video: add the link after recording.
+- Project defence video: https://youtu.be/Wy4bqjqL7Rg
 
 ## Reflection
 
