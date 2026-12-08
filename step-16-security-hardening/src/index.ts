@@ -591,10 +591,13 @@ export default {
       if (!id.success) return new Response("Invalid invitation link.", { status: 400, headers });
       if (request.method === "GET") {
         const session = await auth.api.getSession({ headers: request.headers });
+        const returnTo = `${url.pathname}?${url.searchParams.toString()}`;
+        const signInHref = `/sign-in?return_to=${encodeURIComponent(returnTo)}`;
         const body = session
           ? '<form method="post"><button type="submit">Accept invitation</button></form>'
-          : '<p><a href="/sign-in">Sign in</a>, then reopen the invitation link.</p>';
-        return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><title>Stockroom invitation</title><h1>Company invitation</h1>' + body + '</html>', {
+          : `<p>Sign in with the invited email to continue.</p><a class="button" href="${signInHref}">Sign in to accept</a>`;
+        const page = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stockroom invitation</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#080f20;color:#f2f7ff;font:16px/1.5 system-ui,sans-serif}.card{width:min(100%,460px);padding:32px;border:1px solid #30405c;border-radius:24px;background:#111c31;box-shadow:0 24px 70px #0008}h1{margin:0 0 8px;font-size:2rem}p{color:#aab8ce}.button,button{display:inline-block;margin-top:18px;padding:12px 18px;border:0;border-radius:12px;background:#8becd2;color:#092722;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}button{width:100%}.hint{margin-top:18px;font-size:.9rem}</style><main class="card"><p class="hint">STOCKROOM · TEAM ACCESS</p><h1>Join your company</h1><p>This invitation gives your signed-in account access to a Stockroom company. Use the invited email address, then accept below.</p>${body}<p class="hint">The link expires and can only be used by the invited email.</p></main></html>`;
+        return new Response(page, {
           headers: { ...headers, "Content-Type": "text/html; charset=utf-8" }
         });
       }

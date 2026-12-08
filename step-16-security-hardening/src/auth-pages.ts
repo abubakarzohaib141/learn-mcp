@@ -152,6 +152,14 @@ const PAGE_STYLE = `
     transition: background-color .18s, border-color .18s, box-shadow .18s;
   }
   input:not([type="radio"]):focus { background: #13213a; border-color: var(--focus); box-shadow: 0 0 0 3px #8bdcff25; }
+  .password-wrap { position: relative; }
+  .password-wrap input { padding-right: 3.6rem; }
+  .password-toggle {
+    position: absolute; right: .45rem; top: .45rem; width: 2.7rem; min-height: 2.7rem;
+    margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px;
+    background: #15223a; color: var(--muted); font-size: 1.05rem;
+  }
+  .password-toggle:hover:not(:disabled) { color: var(--ink); background: #202f49; box-shadow: none; }
   :is(button, input):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
   button {
     width: 100%;
@@ -286,8 +294,12 @@ ${BRAND_PANEL}
 
     <label>
       Password
-      <input name="password" type="password" required minlength="8"
-        autocomplete="current-password">
+      <span class="password-wrap">
+        <input name="password" type="password" required minlength="8"
+          autocomplete="current-password">
+        <button class="password-toggle" id="password-toggle" type="button"
+          aria-label="Show password" aria-pressed="false">◉</button>
+      </span>
     </label>
 
     <button id="submit-button" type="submit">Sign in</button>
@@ -309,6 +321,7 @@ ${BRAND_PANEL}
   const nameInput = form.elements.namedItem("name");
   const emailInput = form.elements.namedItem("email");
   const passwordInput = form.elements.namedItem("password");
+  const passwordToggle = document.getElementById("password-toggle");
   const submitButton = document.getElementById("submit-button");
   const toggleButton = document.getElementById("toggle-button");
   const title = document.getElementById("page-title");
@@ -317,6 +330,14 @@ ${BRAND_PANEL}
   const successEl = document.getElementById("success");
 
   let creatingAccount = false;
+
+  passwordToggle.addEventListener("click", () => {
+    const visible = passwordInput.type === "text";
+    passwordInput.type = visible ? "password" : "text";
+    passwordToggle.textContent = visible ? "◉" : "◎";
+    passwordToggle.setAttribute("aria-label", visible ? "Show password" : "Hide password");
+    passwordToggle.setAttribute("aria-pressed", String(!visible));
+  });
 
   function showError(message) {
     errorEl.textContent = message;
@@ -404,6 +425,12 @@ ${BRAND_PANEL}
         window.location.assign(
           "/api/auth/oauth2/authorize" + window.location.search
         );
+        return;
+      }
+
+      const returnTo = oauthParams.get("return_to");
+      if (returnTo?.startsWith("/accept-invitation?id=")) {
+        window.location.assign(returnTo);
         return;
       }
 
