@@ -24,6 +24,10 @@ function createServer() {
   const server = new McpServer({
     name: "learn-mcp-step-03",
     version: "1.0.0"
+  }, {
+    capabilities: {
+      resources: { listChanged: true }
+    }
   });
 
   // 1. LIST NOTES (tool)

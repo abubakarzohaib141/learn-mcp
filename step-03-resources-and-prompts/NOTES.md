@@ -90,7 +90,7 @@ Automated tests cover notification behavior:
 
 The tests verify calls to `handler.notify.resourcesChanged`.
 
-**Live curl testing status:** The first manual `subscriptions/listen` request returned `Method not found`. A subsequent request was attempted, but a successful live notification event has not yet been confirmed. Do not treat the curl demonstration as passed.
+**Live notification test: passed locally.** The earlier `Method not found` came from sending the request in the legacy protocol shape. I sent a `2026-07-28` `subscriptions/listen` request with `resourcesListChanged: true`; the server acknowledged that filter, then streamed `notifications/resources/list_changed` after a note was created. The code now explicitly advertises `resources.listChanged`. The automated suite still verifies that successful create and delete operations publish notifications; the live stream check was run against `wrangler dev`.
 
 ## 4. Testing Results
 
@@ -134,7 +134,7 @@ Both completed successfully.
 - Read a note resource.
 - Listed and retrieved the `summarize_notes` prompt.
 
-Prompt execution by an AI client and a successful live notification event have not been confirmed.
+Prompt execution by an AI client has not been confirmed. Live resource-list notification delivery was confirmed against the local Worker; a notification event was not separately captured from the deployed Worker.
 
 ## 5. Architecture
 
@@ -176,8 +176,6 @@ Local development and production use separate KV storage.
 
 ## 7. Reflection
 
-Update these three lines in your own words before submitting:
-
-- **What I learned:** I learned how MCP tools, resources, and prompts work and when to use each one.
-- **What was hard and how I got past it:** I faced challenges testing resource notifications and investigated the protocol and handler behavior.
-- **What I will learn next:** I will learn how to add authentication to my MCP server in Step 04.
+- **What I learned:** Tools perform actions, resources provide readable data, and prompts give a client reusable instructions; the Inspector retrieves a prompt but does not run it through an AI model.
+- **What was hard and how I got past it:** The first live resource-list subscription used the wrong protocol shape and returned `Method not found`. I checked the current MCP request, advertised the `resources.listChanged` capability, and confirmed locally that creating a note produced a resource-list change notification.
+- **What I will learn next:** I will add Better Auth and company membership checks in Step 04.
