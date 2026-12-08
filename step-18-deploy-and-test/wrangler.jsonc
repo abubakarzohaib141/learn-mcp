@@ -1,0 +1,371 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-18-dev",
+	"main": "src/index.ts",
+	"observability": {
+		"enabled": true
+	},
+	"compatibility_date": "2026-12-07",
+	"alias": {
+		"zod/v4": "zod"
+	},
+	"secrets": {
+		"required": [
+			"BETTER_AUTH_SECRET",
+			"CONFIRMATION_SECRET"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-18-dev-auth",
+			"database_id": "fe16e01c-442c-49ac-81a4-fdc9bc284771",
+			"migrations_dir": "drizzle"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "COMPANY_SETTINGS",
+			"id": "455b1de5729044248cbbc284ebd221cd"
+		}
+	],
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-18-dev.learn-mcp-step-16-abubakar.workers.dev",
+		"CIMD_SIDECAR_URL": "http://localhost:8080"
+	},
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "066bf27eeb414fd8af78a5d0296b0ab2"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			"id": "066b6a7125f846eb89c7c3eaddf08cbe"
+		}
+	],
+	"ai": {
+		"binding": "AI"
+	},
+	"build": {
+		"command": "npm run build:widgets"
+	},
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "USER_STATE",
+				"class_name": "UserState"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"UserState"
+			]
+		}
+	],
+	"workflows": [
+		{
+			"name": "learn-mcp-step-18-sales-report",
+			"binding": "SALES_REPORT",
+			"class_name": "SalesReport"
+		}
+	],
+	"triggers": {
+		"crons": [
+			"* * * * *"
+		]
+	},
+	"queues": {
+		"producers": [
+			{
+				"binding": "STOCKROOM_EVENTS",
+				"queue": "learn-mcp-step-18-events"
+			},
+			{
+				"binding": "ORDER_IMPORTS",
+				"queue": "learn-mcp-step-18-order-imports"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "learn-mcp-step-18-events",
+				"max_batch_size": 10,
+				"max_retries": 4
+			},
+			{
+				"queue": "learn-mcp-step-18-order-imports",
+				"max_batch_size": 2,
+				"max_batch_timeout": 5,
+				"max_retries": 4,
+				"dead_letter_queue": "learn-mcp-step-18-order-imports-dlq"
+			},
+			{
+				"queue": "learn-mcp-step-18-order-imports-dlq",
+				"max_batch_size": 2,
+				"max_retries": 10
+			}
+		]
+	},
+	"env": {
+		"dev": {
+			"name": "learn-mcp-step-18-dev",
+			"secrets": {
+				"required": [
+					"BETTER_AUTH_SECRET",
+					"CONFIRMATION_SECRET"
+				]
+			},
+			"vars": {
+				"BETTER_AUTH_URL": "https://learn-mcp-step-18-dev.learn-mcp-step-16-abubakar.workers.dev",
+				"CIMD_SIDECAR_URL": "http://localhost:8080"
+			},
+			"d1_databases": [
+				{
+					"binding": "AUTH_DB",
+					"database_name": "learn-mcp-step-18-dev-auth",
+					"database_id": "fe16e01c-442c-49ac-81a4-fdc9bc284771",
+					"migrations_dir": "drizzle"
+				}
+			],
+			"kv_namespaces": [
+				{
+					"binding": "COMPANY_SETTINGS",
+					"id": "455b1de5729044248cbbc284ebd221cd"
+				}
+			],
+			"hyperdrive": [
+				{
+					"binding": "HYPERDRIVE",
+					"id": "066bf27eeb414fd8af78a5d0296b0ab2"
+				},
+				{
+					"binding": "HYPERDRIVE_ENTERPRISE",
+					"id": "066b6a7125f846eb89c7c3eaddf08cbe"
+				}
+			],
+			"workflows": [
+				{
+					"name": "learn-mcp-step-18-dev-sales-report",
+					"binding": "SALES_REPORT",
+					"class_name": "SalesReport"
+				}
+			],
+			"queues": {
+				"producers": [
+					{
+						"binding": "STOCKROOM_EVENTS",
+						"queue": "learn-mcp-step-18-dev-events"
+					},
+					{
+						"binding": "ORDER_IMPORTS",
+						"queue": "learn-mcp-step-18-dev-order-imports"
+					}
+				],
+				"consumers": [
+					{
+						"queue": "learn-mcp-step-18-dev-events",
+						"max_batch_size": 10,
+						"max_retries": 4
+					},
+					{
+						"queue": "learn-mcp-step-18-dev-order-imports",
+						"max_batch_size": 2,
+						"max_batch_timeout": 5,
+						"max_retries": 4,
+						"dead_letter_queue": "learn-mcp-step-18-dev-order-imports-dlq"
+					},
+					{
+						"queue": "learn-mcp-step-18-dev-order-imports-dlq",
+						"max_batch_size": 2,
+						"max_retries": 10
+					}
+				]
+			},
+			"ai": {
+				"binding": "AI"
+			},
+			"durable_objects": {
+				"bindings": [
+					{
+						"name": "USER_STATE",
+						"class_name": "UserState"
+					}
+				]
+			}
+		},
+		"staging": {
+			"name": "learn-mcp-step-18-staging",
+			"secrets": {
+				"required": [
+					"BETTER_AUTH_SECRET",
+					"CONFIRMATION_SECRET"
+				]
+			},
+			"vars": {
+				"BETTER_AUTH_URL": "https://learn-mcp-step-18-staging.learn-mcp-step-16-abubakar.workers.dev",
+				"CIMD_SIDECAR_URL": "http://localhost:8080"
+			},
+			"d1_databases": [
+				{
+					"binding": "AUTH_DB",
+					"database_name": "learn-mcp-step-18-staging-auth",
+					"database_id": "19903872-b796-4ef2-bd16-fee9ea4b0b75",
+					"migrations_dir": "drizzle"
+				}
+			],
+			"kv_namespaces": [
+				{
+					"binding": "COMPANY_SETTINGS",
+					"id": "d7a332e4ff4a4b168a88570b80db8c20"
+				}
+			],
+			"hyperdrive": [
+				{
+					"binding": "HYPERDRIVE",
+					"id": "e56504acc765498da58b540b8b0fc032"
+				},
+				{
+					"binding": "HYPERDRIVE_ENTERPRISE",
+					"id": "fae8cc4938f142ba9a3bac2ac2e7e315"
+				}
+			],
+			"workflows": [
+				{
+					"name": "learn-mcp-step-18-staging-sales-report",
+					"binding": "SALES_REPORT",
+					"class_name": "SalesReport"
+				}
+			],
+			"queues": {
+				"producers": [
+					{
+						"binding": "STOCKROOM_EVENTS",
+						"queue": "learn-mcp-step-18-staging-events"
+					},
+					{
+						"binding": "ORDER_IMPORTS",
+						"queue": "learn-mcp-step-18-staging-order-imports"
+					}
+				],
+				"consumers": [
+					{
+						"queue": "learn-mcp-step-18-staging-events",
+						"max_batch_size": 10,
+						"max_retries": 4
+					},
+					{
+						"queue": "learn-mcp-step-18-staging-order-imports",
+						"max_batch_size": 2,
+						"max_batch_timeout": 5,
+						"max_retries": 4,
+						"dead_letter_queue": "learn-mcp-step-18-staging-order-imports-dlq"
+					},
+					{
+						"queue": "learn-mcp-step-18-staging-order-imports-dlq",
+						"max_batch_size": 2,
+						"max_retries": 10
+					}
+				]
+			},
+			"ai": {
+				"binding": "AI"
+			},
+			"durable_objects": {
+				"bindings": [
+					{
+						"name": "USER_STATE",
+						"class_name": "UserState"
+					}
+				]
+			}
+		},
+		"production": {
+			"name": "learn-mcp-step-18",
+			"secrets": {
+				"required": [
+					"BETTER_AUTH_SECRET",
+					"CONFIRMATION_SECRET"
+				]
+			},
+			"vars": {
+				"BETTER_AUTH_URL": "https://learn-mcp-step-18.learn-mcp-step-16-abubakar.workers.dev",
+				"CIMD_SIDECAR_URL": "http://localhost:8080"
+			},
+			"d1_databases": [
+				{
+					"binding": "AUTH_DB",
+					"database_name": "learn-mcp-step-18-production-auth",
+					"database_id": "03502565-6e50-4e81-8f30-86cff23a1569",
+					"migrations_dir": "drizzle"
+				}
+			],
+			"kv_namespaces": [
+				{
+					"binding": "COMPANY_SETTINGS",
+					"id": "ae489b0e2e5a45fe97ffb3d4de2ac9b1"
+				}
+			],
+			"hyperdrive": [
+				{
+					"binding": "HYPERDRIVE",
+					"id": "5b78f2147fc04d4cb44fc8e4aab4f60f"
+				},
+				{
+					"binding": "HYPERDRIVE_ENTERPRISE",
+					"id": "4f4b0bfc02f848a7a9223affa3766e57"
+				}
+			],
+			"workflows": [
+				{
+					"name": "learn-mcp-step-18-production-sales-report",
+					"binding": "SALES_REPORT",
+					"class_name": "SalesReport"
+				}
+			],
+			"queues": {
+				"producers": [
+					{
+						"binding": "STOCKROOM_EVENTS",
+						"queue": "learn-mcp-step-18-production-events"
+					},
+					{
+						"binding": "ORDER_IMPORTS",
+						"queue": "learn-mcp-step-18-production-order-imports"
+					}
+				],
+				"consumers": [
+					{
+						"queue": "learn-mcp-step-18-production-events",
+						"max_batch_size": 10,
+						"max_retries": 4
+					},
+					{
+						"queue": "learn-mcp-step-18-production-order-imports",
+						"max_batch_size": 2,
+						"max_batch_timeout": 5,
+						"max_retries": 4,
+						"dead_letter_queue": "learn-mcp-step-18-production-order-imports-dlq"
+					},
+					{
+						"queue": "learn-mcp-step-18-production-order-imports-dlq",
+						"max_batch_size": 2,
+						"max_retries": 10
+					}
+				]
+			},
+			"ai": {
+				"binding": "AI"
+			},
+			"durable_objects": {
+				"bindings": [
+					{
+						"name": "USER_STATE",
+						"class_name": "UserState"
+					}
+				]
+			}
+		}
+	}
+}
