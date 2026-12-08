@@ -4,24 +4,24 @@ This file is prepared from the project history. Confirm the current version outp
 
 ## Tool versions
 
-| Tool | Version recorded in project history | Current check |
+| Tool | Current version checked | Result |
 | --- | --- | --- |
-| Node.js | `v26.14.0` | Run `node --version` and confirm: ______ |
-| npm | Not recorded | Run `npm --version`: ______ |
-| Git | Not recorded | Run `git --version`: ______ |
-| Wrangler | `4.171.0` (later `4.171.1`) | Run `npx wrangler --version`: ______ |
+| Node.js | `v26.14.0` | Does not meet the README's Node 24 LTS requirement (`24.22.1` or later). |
+| npm | `11.21.3` | Version command succeeded. |
+| Git | `2.55.0.windows.3` | Version command succeeded. |
+| Wrangler | `4.171.0` | Version command succeeded using the Step 01 local Wrangler binary. |
 
 ## Seven readiness checks
 
 | Check | Passed? | What I read / evidence |
 | --- | --- | --- |
-| Git and GitHub | Confirm after doing the Step 00 check | I have commits and tags in this repository; confirm you can review a diff and push your own tag in GitHub Desktop. |
-| The terminal | Confirm after doing the Step 00 check | I have run Node, npm, Wrangler and Cloudflare commands in the step folders. |
-| Reading TypeScript | Not recorded | Complete the TypeScript reading exercise and write what you understood here. |
-| HTTP, JSON and APIs | Not recorded | Complete the HTTP/JSON exercise and write what you understood here. |
-| SQL basics | Confirm after doing the Step 00 check | I have run SQL against D1 and Neon; complete the Step 00 SQL exercise and record the result. |
-| Keeping secrets safe | Not passed yet | I previously pasted connection credentials and identifiers into chat. Rotate any exposed live credentials, then complete the secrets exercise before marking this passed. |
-| Working with Claude in a Claude project | Confirm after doing the Step 00 check | I have used Claude with this project; verify the project instructions, least-access settings, plan approval and skill exercise. |
+| Git and GitHub | Not verified | `origin` points to `abubakarzohaib141/learn-mcp`, branch is `main`, and prior step tags are present. The GitHub Desktop diff/commit/tag/push exercise has not been verified. |
+| The terminal | Partial | Node, npm, Git and Wrangler print versions; Node is v26, while this step specifically requires Node 24 LTS 24.22.1 or later. Set `STOCKROOM_ENV=dev` printed `dev`; a separate process had no value after the variable was removed. |
+| Reading TypeScript | Pass (exercise answered) | `quantity: 2.5` fails `.int()` validation and returns `{ ok: false, message: "sku and a positive whole quantity are required" }` without fetching. `await` waits for the fetch response. A 404 returns `{ ok: false, message: "Stock service answered 404" }`. |
+| HTTP, JSON and APIs | Pass | `curl.exe` returned `HTTP/1.1 200 OK`, `content-type: application/json; charset=utf-8`, and JSON `default_branch: main`. A missing repository returns 404. |
+| SQL basics | Pass (exercise answered) | The query returns one row, `Karachi Foods | 500`: `WHERE` excludes the 50 order before grouping, then the two remaining order totals are summed. `orders.customer_id` references `customers.id`. |
+| Keeping secrets safe | Not passed | `.gitignore` excludes `.dev.vars`, `.env`, and `.env.*` (with example exceptions). Use `.dev.vars` locally and `wrangler secret put NEON_URL` in production. Rotate exposed credentials first; rotation is not verified here. |
+| Working with Claude in a Claude project | Not verified | I have used Claude during this bootcamp, but the project access settings, permission exercise, and manual skill-selection exercise were not verifiable from this terminal session. |
 
 ## Reflection — complete in my own words
 
@@ -31,4 +31,4 @@ What was hard and how I got past it: Cloudflare and database setup had several s
 
 What I will learn next on my own: I will keep improving at reading TypeScript and tracing a request from the client through authentication to the database, so I can diagnose problems with less help.
 
-Step 00 is not complete until you have finished the checks, completed this reflection, and committed and pushed the file with the `step-00-done` tag.
+Step 00 is not complete yet: install/use Node 24 LTS 24.22.1 or later, complete the GitHub Desktop and Claude project checks, rotate any exposed credentials, then update this table. After all checks pass, commit and push the file with the `step-00-done` tag.
