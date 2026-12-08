@@ -1,3 +1,3 @@
 # Step 17 evals
 
-`prompts.json` is the 30-prompt choice set. `npm run evals` runs the choice-only harness when `ANTHROPIC_API_KEY`, `MCP_URL`, and (for a protected deployment) `MCP_BEARER_TOKEN` are present. The harness reports whether Claude selected the expected tool and arguments; it does not execute writes. Record the manual Claude and ChatGPT connector passes in `NOTES.md`.
+`prompts.json` is the canonical 30-prompt set. `npm run evals` runs the automated choice-only harness when `ANTHROPIC_API_KEY`, `MCP_URL`, and (for a protected deployment) `MCP_BEARER_TOKEN` are present. The harness checks whether Claude selected the expected tool and arguments; it does not execute tools or writes. Record manual client results in `claude-manual.md` and `chatgpt-manual.md`; use the step's `NOTES.md` for the reason an automated run was skipped and the learner's reflection.

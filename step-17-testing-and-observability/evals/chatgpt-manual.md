@@ -82,7 +82,7 @@ The next five most recent orders were #92 (Dec 15, 2026, Summit Stores, $229.25)
 
 ### orders-04 — Show orders from November 2026.
 
-Eight orders were returned for November 1–30, 2026: #88 Summit Stores $205.50; #87 Northline Retail $218.00; #86 Cedar Supply $59.75; #85 Harbor Market $15.50; #84 Summit Stores $198.00; #83 Northline Retail $254.25; #82 Cedar Supply $565.00; #81 Harbor Market $495.50. The response reported total revenue $2,012.50, highest order #82 ($565.00), and lowest #85 ($15.50). Read-only query; no records modified.
+Eight orders were returned for November 1–30, 2026: #88 Summit Stores $205.50; #87 Northline Retail $218.00; #86 Cedar Supply $59.75; #85 Harbor Market $15.50; #84 Summit Stores $198.00; #83 Northline Retail $254.25; #82 Cedar Supply $565.00; #81 Harbor Market $495.50. Total revenue was $2,011.50, highest order #82 ($565.00), and lowest #85 ($15.50). Read-only query; no records modified.
 
 ### orders-05 — Find orders for customer 1.
 
