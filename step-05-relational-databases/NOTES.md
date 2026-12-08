@@ -74,7 +74,10 @@ erDiagram
 ## Reflection
 
 What I learned:
+I learned how to turn a flat sales spreadsheet into 1NF, 2NF and 3NF tables while preserving historical order prices.
 
 What was hard and how I got past it:
+The hardest part was understanding which values belong to an order, customer or line item, so I followed one order through each migration and compared the normalized queries.
 
 What I will learn next:
+I will learn how Neon, transactions and row-level security protect these company-scoped tables in production.

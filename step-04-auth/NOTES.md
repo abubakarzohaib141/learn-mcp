@@ -43,7 +43,10 @@ The company and user IDs are resolved by the server from the authenticated ident
 ## Reflection
 
 What I learned:
+I learned how Better Auth, D1 and the organization plugin work together to authenticate a user and scope notes to a company.
 
 What was hard and how I got past it:
+The hardest part was matching the OAuth account to the correct company membership, so I checked the D1 membership records and retested the protected notes tools.
 
 What I will learn next:
+I will learn how to move the company-scoped data from KV into normalized Neon tables in Step 05.
