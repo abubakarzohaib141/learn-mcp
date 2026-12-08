@@ -1,6 +1,10 @@
 
 # Step 04: Authentication with Better Auth and D1
 
+Live MCP URL: https://learn-mcp-step-04.abubakarbinzohaib.workers.dev/mcp
+
+Project defence video: https://youtu.be/nKGpLkZ1lFQ
+
 ## Implementation
 
 - Better Auth provides OAuth authentication.
