@@ -602,7 +602,8 @@ export default {
         });
       }
       if (request.method !== "POST") return new Response("Method not allowed.", { status: 405, headers });
-      if (request.headers.get("origin") !== new URL(resource).origin) {
+      const requestOrigin = request.headers.get("origin");
+      if (requestOrigin && requestOrigin !== new URL(request.url).origin) {
         return new Response("Forbidden.", { status: 403, headers });
       }
       const response = await auth.api.acceptInvitation({
