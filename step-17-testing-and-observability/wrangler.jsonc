@@ -1,0 +1,111 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-17",
+	"main": "src/index.ts",
+	"observability": {
+		"enabled": true
+	},
+	"compatibility_date": "2026-12-07",
+	"alias": {
+		"zod/v4": "zod"
+	},
+	"secrets": {
+		"required": [
+			"BETTER_AUTH_SECRET",
+			"CONFIRMATION_SECRET"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-17-auth",
+			"database_id": "227e3a0c-d7b8-4595-8e34-855e6844a9b3",
+			"migrations_dir": "drizzle"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "COMPANY_SETTINGS",
+			"id": "8d5c1da9f7f44b9c937efc9a03b77405"
+		}
+	],
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-17.learn-mcp-step-16-abubakar.workers.dev",
+		"CIMD_SIDECAR_URL": "http://localhost:8080"
+	},
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "223f920cb7c44b3f9b2beab73dd96e6c"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			"id": "a69db71057ad454faec79a084f9fbbe2"
+		}
+	],
+	"ai": {
+		"binding": "AI"
+	},
+	"build": {
+		"command": "npm run build:widgets"
+	},
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "USER_STATE",
+				"class_name": "UserState"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"UserState"
+			]
+		}
+	],
+	"workflows": [
+		{
+			"name": "learn-mcp-step-17-sales-report",
+			"binding": "SALES_REPORT",
+			"class_name": "SalesReport"
+		}
+	],
+	"triggers": {
+		"crons": [
+			"* * * * *"
+		]
+	},
+	"queues": {
+		"producers": [
+			{
+				"binding": "STOCKROOM_EVENTS",
+				"queue": "learn-mcp-step-17-events"
+			},
+			{
+				"binding": "ORDER_IMPORTS",
+				"queue": "learn-mcp-step-17-order-imports"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "learn-mcp-step-17-events",
+				"max_batch_size": 10,
+				"max_retries": 4
+			},
+			{
+				"queue": "learn-mcp-step-17-order-imports",
+				"max_batch_size": 2,
+				"max_batch_timeout": 5,
+				"max_retries": 4,
+				"dead_letter_queue": "learn-mcp-step-17-order-imports-dlq"
+			},
+			{
+				"queue": "learn-mcp-step-17-order-imports-dlq",
+				"max_batch_size": 2,
+				"max_retries": 10
+			}
+		]
+	}
+}
