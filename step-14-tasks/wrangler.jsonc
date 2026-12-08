@@ -1,0 +1,93 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-14",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-07",
+	"alias": {
+		"zod/v4": "zod"
+	},
+	"secrets": {
+		"required": [
+			"BETTER_AUTH_SECRET"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-14-auth",
+			"database_id": "be3c613a-60f2-440c-bb99-c5659d914317",
+			"migrations_dir": "drizzle"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "COMPANY_SETTINGS",
+			"id": "f1db1491cca34e02be45b32fc937d59a"
+		}
+	],
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-14.mcp-459.workers.dev",
+		"CIMD_SIDECAR_URL": "http://localhost:8080"
+	},
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "7ef7015694104727a8a1ff25d2072f92"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			"id": "b12e54b5c2b94bb0b84094f0ab324104"
+		}
+	],
+	"ai": {
+		"binding": "AI"
+	},
+	"build": {
+		"command": "npm run build:widgets"
+	},
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "USER_STATE",
+				"class_name": "UserState"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"UserState"
+			]
+		}
+	],
+	"workflows": [
+		{
+			"name": "learn-mcp-step-14-sales-report",
+			"binding": "SALES_REPORT",
+			"class_name": "SalesReport"
+		}
+	],
+	"queues": {
+		"producers": [
+			{
+				"binding": "ORDER_IMPORTS",
+				"queue": "learn-mcp-step-14-order-imports"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "learn-mcp-step-14-order-imports",
+				"max_batch_size": 2,
+				"max_batch_timeout": 5,
+				"max_retries": 4,
+				"dead_letter_queue": "learn-mcp-step-14-order-imports-dlq"
+			},
+			{
+				"queue": "learn-mcp-step-14-order-imports-dlq",
+				"max_batch_size": 2,
+				"max_retries": 10
+			}
+		]
+	}
+}
