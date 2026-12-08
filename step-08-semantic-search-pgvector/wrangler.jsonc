@@ -1,0 +1,45 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-08",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-07",
+	"alias": {
+		"zod/v4": "zod"
+	},
+	"secrets": {
+		"required": [
+			"BETTER_AUTH_SECRET"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "AUTH_DB",
+			"database_name": "learn-mcp-step-08-auth",
+			"database_id": "97f06369-f461-4493-b04a-3294afaff21c",
+			"migrations_dir": "drizzle"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "COMPANY_SETTINGS",
+			"id": "bbe5a6890b6e42d29b08f4841150fb08"
+		}
+	],
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-08.abubakarbinzohaib.workers.dev",
+		"CIMD_SIDECAR_URL": "http://localhost:8080"
+	},
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "caf30f40888447129f8d490196277574"
+		},
+		{
+			"binding": "HYPERDRIVE_ENTERPRISE",
+			"id": "71c2471960cb4263ace18b6e9ec3040f"
+		}
+	],
+	"ai": {
+		"binding": "AI"
+	}
+}
