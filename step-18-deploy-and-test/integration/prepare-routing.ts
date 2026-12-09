@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { withOwner } from "../scripts/database.ts";
-import { migrateAll } from "../scripts/migrate-all.ts";
+import { migrate } from "../scripts/migrate.ts";
 import { seedDemo } from "../scripts/seed.ts";
 import { routeShared, routeEnterprise, sharedCustomer, enterpriseCustomer } from "../test/setup/routing-fixtures.ts";
 
@@ -15,8 +15,10 @@ function localOwner(value: string | undefined) {
 const shared = localOwner(process.env.MIGRATION_DATABASE_URL_SHARED);
 const enterprise = localOwner(process.env.MIGRATION_DATABASE_URL_ENTERPRISE);
 assert.notEqual(shared.host, enterprise.host, "Use separate disposable PostgreSQL instances.");
-await migrateAll(shared.href, enterprise.href);
-assert.deepEqual(await migrateAll(shared.href, enterprise.href), { shared: [], enterprise: [] });
+await migrate(shared.href);
+await migrate(enterprise.href);
+assert.deepEqual(await migrate(shared.href), []);
+assert.deepEqual(await migrate(enterprise.href), []);
 await seedDemo(shared.href, "step06-company-a");
 
 // Each instance holds both IDs. A wrong route still returns a row, but with a different value.
