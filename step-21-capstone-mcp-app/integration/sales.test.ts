@@ -7,10 +7,11 @@ import { createOrder, createOrderInput, listOrders, summarizeSales } from "../sr
 import { answerQuestion, compareDesigns, describeSchema, question } from "../src/sales.ts";
 import { migrate } from "../scripts/migrate.ts";
 import { seedDemo } from "../scripts/seed.ts";
+import { createPurchaseOrder, inventoryKpis, listInventory, listSuppliers } from "../src/inventory.ts";
 
-const companyA = "step06-company-a";
-const companyB = "step06-company-b";
-const connector = "stockroom_step06_connector";
+const companyA = "step21-company-a";
+const companyB = "step21-company-b";
+const connector = "stockroom_step21_connector";
 const readable = [
   "sales.customers", "sales.categories", "sales.products", "sales.orders",
   "sales.order_items", "sales.company_settings", "staging.flat_sales"
@@ -21,7 +22,7 @@ function testUrl(value: string | undefined) {
   assert.ok(value, "Set the disposable Step 21 database URLs.");
   const url = new URL(value);
   assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));
-  assert.match(url.pathname, /^\/step16_test_[a-z0-9_]+$/);
+  assert.match(url.pathname, /^\/step21_test_[a-z0-9_]+$/);
   return url;
 }
 
@@ -62,23 +63,23 @@ test("Step 21 PostgreSQL tenant matrix and RLS regression checks", async () => {
   const owner = await open(ownerUrl);
   const admin = await open(adminUrl);
   try {
-    assert.equal((await migrate(ownerUrl.href)).length, 13);
+    assert.equal((await migrate(ownerUrl.href)).length, 17);
     assert.deepEqual(await migrate(ownerUrl.href), []);
     assert.equal(await seedDemo(ownerUrl.href, companyA), true);
     assert.equal(await seedDemo(ownerUrl.href, companyA), false);
 
     // Separate fixtures use overlapping keys plus sentinel records unique to company B.
     await admin.query(`
-      INSERT INTO sales.company_settings VALUES ('step06-company-a', 'USD', 1, 0),
-        ('step06-company-b', 'EUR', 4, 100);
-      INSERT INTO sales.categories VALUES ('step06-company-b', 1, 'Private category');
-      INSERT INTO sales.products VALUES ('step06-company-b', 1, 1, 'Private product', 10),
-        ('step06-company-b', 999, 1, 'Private product only', 10);
-      INSERT INTO sales.customers VALUES ('step06-company-b', 1, 'Private customer', 'private@example.com', 'Private city'),
-        ('step06-company-b', 999, 'Private customer only', 'only@example.com', 'Private city');
-      INSERT INTO sales.orders (org_id, order_id, customer_id, sold_on) VALUES ('step06-company-b', 1, 1, '2027-01-05');
-      INSERT INTO sales.order_items VALUES ('step06-company-b', 1, 1, 1, 1, 999);
-      INSERT INTO staging.flat_sales VALUES ('step06-company-b', 1, 1, '2027-01-05', 1,
+      INSERT INTO sales.company_settings VALUES ('step21-company-a', 'USD', 1, 0),
+        ('step21-company-b', 'EUR', 4, 100);
+      INSERT INTO sales.categories VALUES ('step21-company-b', 1, 'Private category');
+      INSERT INTO sales.products VALUES ('step21-company-b', 1, 1, 'Private product', 10),
+        ('step21-company-b', 999, 1, 'Private product only', 10);
+      INSERT INTO sales.customers VALUES ('step21-company-b', 1, 'Private customer', 'private@example.com', 'Private city'),
+        ('step21-company-b', 999, 'Private customer only', 'only@example.com', 'Private city');
+      INSERT INTO sales.orders (org_id, order_id, customer_id, sold_on) VALUES ('step21-company-b', 1, 1, '2027-01-05');
+      INSERT INTO sales.order_items VALUES ('step21-company-b', 1, 1, 1, 1, 999);
+      INSERT INTO staging.flat_sales VALUES ('step21-company-b', 1, 1, '2027-01-05', 1,
         'Private customer', 'private@example.com', 'Private city', '[{"quantity":1,"unit_price":999}]');
     `);
 
@@ -91,10 +92,10 @@ test("Step 21 PostgreSQL tenant matrix and RLS regression checks", async () => {
              has_table_privilege($1, c.oid, 'TRUNCATE') AS connector_truncate,
              has_table_privilege(current_user, c.oid, 'TRUNCATE') AS owner_truncate
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-      WHERE n.nspname IN ('sales','staging') AND c.relkind='r'
+      WHERE n.nspname IN ('sales','staging','inventory','billing') AND c.relkind='r'
     `, [connector]);
     assert.deepEqual(protectedTables.map(row => row.name).sort(),
-      [...readable, ...internal, "sales.policy_documents", "sales.policy_passages", "sales.company_playbooks", "sales.imports", "sales.import_rows", "sales.reports", "sales.event_outbox"].sort());
+      [...readable, ...internal, "sales.policy_documents", "sales.policy_passages", "sales.company_playbooks", "sales.imports", "sales.import_rows", "sales.reports", "sales.event_outbox", "inventory.products", "inventory.suppliers", "inventory.stock_movements", "inventory.purchase_orders", "inventory.purchase_order_items", "billing.company_plans", "billing.usage_counters", "billing.checkout_sessions", "billing.processed_webhook_events"].sort());
     for (const row of protectedTables) {
       assert.equal(row.relrowsecurity && row.relforcerowsecurity, true, row.name);
       assert.equal(row.connector_truncate || row.owner_truncate, false, row.name);
@@ -177,6 +178,39 @@ test("Step 21 PostgreSQL tenant matrix and RLS regression checks", async () => {
         [{ month: "2027-01", revenue: "999.00" }]);
     });
 
+    const inventoryFixtures = await admin.query(`
+      INSERT INTO inventory.suppliers (org_id, name, email, lead_days)
+      VALUES ('step21-company-a', 'A Supplier', 'a@fixture.test', 4),
+             ('step21-company-b', 'Private B Supplier', 'b@fixture.test', 9)
+      RETURNING org_id, supplier_id
+    `);
+    const inventorySuppliers = await admin.query(`
+      INSERT INTO inventory.products (org_id, sku, name, reorder_point, unit_cost)
+      VALUES ('step21-company-a', 'A-LOW', 'A low stock', 5, 2),
+             ('step21-company-b', 'B-PRIVATE', 'B private stock', 7, 3)
+      RETURNING org_id, product_id
+    `);
+    const aSupplier = inventoryFixtures.rows.find(row => row.org_id === companyA).supplier_id;
+    const bSupplier = inventoryFixtures.rows.find(row => row.org_id === companyB).supplier_id;
+    const aProduct = inventorySuppliers.rows.find(row => row.org_id === companyA).product_id;
+    const bProduct = inventorySuppliers.rows.find(row => row.org_id === companyB).product_id;
+    await admin.query(`INSERT INTO inventory.stock_movements (org_id, product_id, quantity, reason)
+      VALUES ($1, $2, 2, 'fixture'), ($3, $4, 1, 'private fixture')`, [companyA, aProduct, companyB, bProduct]);
+    const companyAStock = await forTenant(a, "read", client => listInventory(client, companyA, { low_stock_only: false, limit: 20 }));
+    const companyBStock = await forTenant(b, "read", client => listInventory(client, companyB, { low_stock_only: false, limit: 20 }));
+    assert.deepEqual(companyAStock.products.map(product => product.product_id), [aProduct]);
+    assert.deepEqual(companyBStock.products.map(product => product.product_id), [bProduct]);
+    assert.equal((await forTenant(a, "read", client => inventoryKpis(client, companyA))).low_stock, 1);
+    assert.equal((await forTenant(b, "read", client => inventoryKpis(client, companyB))).low_stock, 1);
+    assert.deepEqual((await forTenant(a, "read", client => listSuppliers(client, companyA))).suppliers.map(supplier => supplier.supplier_id), [aSupplier]);
+    assert.deepEqual((await forTenant(b, "read", client => listSuppliers(client, companyB))).suppliers.map(supplier => supplier.supplier_id), [bSupplier]);
+    await assert.rejects(forTenant(a, "write", client => createPurchaseOrder(client, companyA, "test-user", {
+      supplier_id: bSupplier, items: [{ product_id: aProduct, quantity: 1 }]
+    })), /Supplier not found in this company/);
+    await assert.rejects(forTenant(a, "write", client => createPurchaseOrder(client, companyA, "test-user", {
+      supplier_id: aSupplier, items: [{ product_id: bProduct, quantity: 1 }]
+    })), /products were not found in this company/);
+
     // The same reads under a test-only bypass role must still obey their explicit filters.
     assert.equal((await listOrders(admin, companyA, { limit: 1 })).orders[0].sold_on.startsWith("2026-"), true);
     assert.equal((await listOrders(withoutCompanyFilter(admin), companyA, { limit: 1 })).orders[0].sold_on, "2027-01-05");
@@ -220,7 +254,7 @@ test("Step 21 PostgreSQL tenant matrix and RLS regression checks", async () => {
     await admin.query("BEGIN");
     try {
       await admin.query("ALTER POLICY tenant_scope ON sales.orders WITH CHECK (true)");
-      await admin.query("SET LOCAL ROLE stockroom_step06_connector");
+      await admin.query("SET LOCAL ROLE stockroom_step21_connector");
       await admin.query("SELECT set_config('app.tenant_id',$1,true)", [companyA]);
       await assert.rejects(rejectedCrossCompanyInsert(admin), { name: "AssertionError" });
     } finally {

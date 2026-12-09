@@ -21,7 +21,7 @@ const LOOPBACK_HOSTNAMES = new Set([
 ]);
 
 interface SidecarEnv {
-  CIMD_SIDECAR_URL: string;
+  CIMD_SIDECAR_URL?: string;
   CIMD_SIDECAR_HMAC_SECRET: string;
   CIMD_SIDECAR_TIMEOUT_MS?: string;
 }
@@ -155,6 +155,12 @@ export const fetchClientMetadataResource: ClientMetadataResourceFetch =
       return response;
     }
 
+    if (!(env as typeof env & SidecarEnv).CIMD_SIDECAR_URL) {
+      // Production intentionally has no localhost sidecar. Known client
+      // metadata URLs are fetched from the fixed allow-list above; unknown
+      // providers fail closed instead of attempting an unreachable URL.
+      return new Response(null, { status: 502 });
+    }
     const { sidecarUrl, secret, timeoutMs } = getSidecarConfig();
 
     const body = JSON.stringify({

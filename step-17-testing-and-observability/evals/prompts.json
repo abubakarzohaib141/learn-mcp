@@ -20,7 +20,7 @@
   {"id":"question-01","prompt":"How many orders did we have in November?","expectedTool":"answer_business_question","expectedArguments":{"question":"orders in November"},"expectedWidget":null},
   {"id":"design-01","prompt":"Compare the normalized and denormalized sales designs.","expectedTool":"compare_designs","expectedArguments":{},"expectedWidget":null},
   {"id":"events-01","prompt":"Show my company's recent events.","expectedTool":"list_recent_events","expectedArguments":{"limit":10},"expectedWidget":null},
-  {"id":"report-01","prompt":"Start a 2026 sales report in the background.","expectedTool":"start_sales_report","expectedArguments":{"year":2026},"expectedWidget":"report-status"},
+  {"id":"report-01","prompt":"Start a 2026 sales report in the background.","expectedTool":"start_sales_report","expectedArguments":{"year":2026},"expectedWidget":"report-status","sideEffect":true},
   {"id":"report-02","prompt":"Check the status of report task TASK_HANDLE.","expectedTool":"get_report_status","expectedArguments":{"task_handle":"TASK_HANDLE"},"expectedWidget":"report-status"},
   {"id":"import-01","prompt":"Check import IMPORT_ID.","expectedTool":"get_import_status","expectedArguments":{"import_id":"IMPORT_ID"},"expectedWidget":"report-status"},
   {"id":"draft-01","prompt":"Show my current draft order.","expectedTool":"view_draft","expectedArguments":{},"expectedWidget":"order-form"},

@@ -8,7 +8,7 @@ for (const database of [testDatabase, enterpriseDatabase]) {
   if (!database) continue;
   const url = new URL(database);
   if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
-      !/^\/step16_test_[a-z0-9_]+$/.test(url.pathname)) {
+      !/^\/step21_test_[a-z0-9_]+$/.test(url.pathname)) {
     throw new Error("Use a disposable local Step 21 database for Worker integration tests.");
   }
 }

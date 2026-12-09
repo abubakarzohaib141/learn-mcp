@@ -1,6 +1,7 @@
 import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
 import { useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
+import { getLowStockCount } from "./inventory-count";
 import type { z } from "zod";
 import type { createOrderInput, createOrderOutput, listOrdersOutput, salesSummaryOutput } from "../src/orders";
 
@@ -206,8 +207,9 @@ function TaskStatus({ initial }: { initial: ReportStatus }) {
 }
 
 function InventoryView({ data }: { data: { products?: Array<{ product_id: number; sku: string; name: string; on_hand: number; reorder_point: number; unit_cost: string }>; products_count?: number; low_stock?: number; inventory_value?: string } }) {
-  return <section aria-labelledby="inventory-title"><header><h1 id="inventory-title">Stockroom Inventory</h1><span>{data.low_stock ?? 0} low stock</span></header>
-    {data.inventory_value !== undefined && <div className="dashboard-kpis"><article><strong>{data.products_count ?? 0}</strong><span>Products</span></article><article><strong>{data.low_stock ?? 0}</strong><span>Low stock</span></article><article><strong>${data.inventory_value}</strong><span>Inventory value</span></article></div>}
+  const lowStock = getLowStockCount(data);
+  return <section aria-labelledby="inventory-title"><header><h1 id="inventory-title">Stockroom Inventory</h1><span>{lowStock} low stock</span></header>
+    {data.inventory_value !== undefined && <div className="dashboard-kpis"><article><strong>{data.products_count ?? 0}</strong><span>Products</span></article><article><strong>{lowStock}</strong><span>Low stock</span></article><article><strong>${data.inventory_value}</strong><span>Inventory value</span></article></div>}
     {data.products && <div className="table-scroll" tabIndex={0}><table><thead><tr><th>SKU</th><th>Product</th><th>On hand</th><th>Reorder point</th></tr></thead><tbody>{data.products.map(product => <tr key={product.product_id}><td>{product.sku}</td><td>{product.name}</td><td>{product.on_hand}</td><td>{product.reorder_point}</td></tr>)}</tbody></table></div>}
   </section>;
 }

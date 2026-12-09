@@ -96,8 +96,13 @@ describe("Membership lookup", () => {
       .bind(orgId).run();
     const identity = await resolveTenant(userId, orgId);
     expect(identity).toMatchObject({ tier: "enterprise", databaseBinding: "HYPERDRIVE_ENTERPRISE" });
-    expect(() => tenantDatabase(identity!, { HYPERDRIVE: { connectionString: "shared-only" } }))
+    expect(() => tenantDatabase(identity!, { HYPERDRIVE: { connectionString: "shared-only" }, ENTERPRISE_DATABASES_ENABLED: "true" }))
       .toThrow("The company database is unavailable.");
+    expect(() => tenantDatabase(identity!, {
+      HYPERDRIVE: { connectionString: "shared-only" },
+      HYPERDRIVE_ENTERPRISE: { connectionString: "shared-only" },
+      ENTERPRISE_DATABASES_ENABLED: "false"
+    })).toThrow("Dedicated enterprise databases are disabled in this deployment.");
     await env.AUTH_DB.prepare("DELETE FROM tenants WHERE org_id = ?").bind(orgId).run();
     expect(await resolveTenant(userId, orgId)).toBeNull();
   });

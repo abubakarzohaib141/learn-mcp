@@ -8,7 +8,7 @@ function localOwner(value: string | undefined) {
   assert.ok(value, "Set both local migration-owner URLs.");
   const url = new URL(value);
   assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(url.hostname));
-  assert.match(url.pathname, /^\/step16_test_[a-z0-9_]+$/);
+  assert.match(url.pathname, /^\/step21_test_[a-z0-9_]+$/);
   return url;
 }
 
@@ -17,7 +17,7 @@ const enterprise = localOwner(process.env.MIGRATION_DATABASE_URL_ENTERPRISE);
 assert.notEqual(shared.host, enterprise.host, "Use separate disposable PostgreSQL instances.");
 await migrate(shared.href);
 assert.deepEqual(await migrate(enterprise.href), []);
-await seedDemo(shared.href, "step06-company-a");
+await seedDemo(shared.href, "step21-company-a");
 
 // Each instance holds both IDs. A wrong route still returns a row, but with a different value.
 for (const [instance, ownOrg, name] of [

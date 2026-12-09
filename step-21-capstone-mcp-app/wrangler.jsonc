@@ -35,7 +35,8 @@
   ],
   "vars": {
     "BETTER_AUTH_URL": "https://learn-mcp-step-21-dev.stockroom-step20-abubakar.workers.dev",
-    "CIMD_SIDECAR_URL": "http://localhost:8080"
+    "CIMD_SIDECAR_URL": "http://localhost:8080",
+    "ENTERPRISE_DATABASES_ENABLED": "true"
   },
   "hyperdrive": [
     {
@@ -44,7 +45,7 @@
     },
     {
       "binding": "HYPERDRIVE_ENTERPRISE",
-      "id": "68435a4ae5b14e128d9fd3c7589bf75e"
+      "id": "1f1f572c9f35498ea553243e90ddf88a"
     }
   ],
   "ai": {
@@ -127,7 +128,8 @@
       },
       "vars": {
         "BETTER_AUTH_URL": "https://learn-mcp-step-21-dev.stockroom-step20-abubakar.workers.dev",
-        "CIMD_SIDECAR_URL": "http://localhost:8080"
+        "CIMD_SIDECAR_URL": "http://localhost:8080",
+        "ENTERPRISE_DATABASES_ENABLED": "true"
       },
       "d1_databases": [
         {
@@ -150,7 +152,7 @@
         },
         {
           "binding": "HYPERDRIVE_ENTERPRISE",
-          "id": "68435a4ae5b14e128d9fd3c7589bf75e"
+          "id": "1f1f572c9f35498ea553243e90ddf88a"
         }
       ],
       "workflows": [
@@ -217,7 +219,7 @@
       },
       "vars": {
         "BETTER_AUTH_URL": "https://learn-mcp-step-21-staging.stockroom-step20-abubakar.workers.dev",
-        "CIMD_SIDECAR_URL": "http://localhost:8080"
+        "ENTERPRISE_DATABASES_ENABLED": "false"
       },
       "d1_databases": [
         {
@@ -236,10 +238,6 @@
       "hyperdrive": [
         {
           "binding": "HYPERDRIVE",
-          "id": "3df1a48163b54492b01c4211d1e42c14"
-        },
-        {
-          "binding": "HYPERDRIVE_ENTERPRISE",
           "id": "3df1a48163b54492b01c4211d1e42c14"
         }
       ],
@@ -307,7 +305,7 @@
       },
       "vars": {
         "BETTER_AUTH_URL": "https://learn-mcp-step-21.stockroom-step20-abubakar.workers.dev",
-        "CIMD_SIDECAR_URL": "http://localhost:8080"
+        "ENTERPRISE_DATABASES_ENABLED": "false"
       },
       "d1_databases": [
         {
@@ -326,10 +324,6 @@
       "hyperdrive": [
         {
           "binding": "HYPERDRIVE",
-          "id": "2ea5ef4134af475b8d0c5ae987408e1f"
-        },
-        {
-          "binding": "HYPERDRIVE_ENTERPRISE",
           "id": "2ea5ef4134af475b8d0c5ae987408e1f"
         }
       ],

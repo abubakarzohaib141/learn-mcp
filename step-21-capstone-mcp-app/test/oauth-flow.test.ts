@@ -73,9 +73,9 @@ describe("OAuth authorization_code flow end-to-end", () => {
     if (withPostgres) {
       await env.AUTH_DB.batch([
         env.AUTH_DB.prepare("INSERT INTO organization (id, name, slug, created_at) VALUES (?, ?, ?, ?)")
-          .bind("step06-company-a", "Step 06 fixture", "step06-fixture", Date.now()),
+          .bind("step21-company-a", "Step 21 fixture", "step21-fixture", Date.now()),
         env.AUTH_DB.prepare('UPDATE member SET organization_id = ? WHERE user_id = (SELECT id FROM "user" WHERE email = ?)')
-          .bind("step06-company-a", email)
+          .bind("step21-company-a", email)
       ]);
     }
 

@@ -18,18 +18,22 @@ function overrideSidecarEnv(
 
 describe("cimd-transport", () => {
   const originalFetch = globalThis.fetch;
-  const sidecarEnv = env as typeof env & {
+  const sidecarEnv = env as unknown as {
+    CIMD_SIDECAR_URL?: string;
     CIMD_SIDECAR_HMAC_SECRET?: string;
   };
   let originalSecret: string | undefined;
+  let originalUrl: string | undefined;
 
   beforeEach(() => {
     originalSecret = sidecarEnv.CIMD_SIDECAR_HMAC_SECRET;
+    originalUrl = sidecarEnv.CIMD_SIDECAR_URL;
     sidecarEnv.CIMD_SIDECAR_HMAC_SECRET = VALID_SECRET;
   });
 
   afterEach(() => {
     sidecarEnv.CIMD_SIDECAR_HMAC_SECRET = originalSecret as string;
+    sidecarEnv.CIMD_SIDECAR_URL = originalUrl as string;
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
   });
@@ -104,6 +108,18 @@ describe("cimd-transport", () => {
     const response = await fetchClientMetadataResource("http://example.com/client.json");
 
     expect(response.status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("fails closed for unsupported CIMD hosts when no remote sidecar is configured", async () => {
+    sidecarEnv.CIMD_SIDECAR_URL = undefined as unknown as string;
+    sidecarEnv.CIMD_SIDECAR_HMAC_SECRET = undefined;
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    const response = await fetchClientMetadataResource("https://unlisted-client.example/client.json");
+
+    expect(response.status).toBe(502);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

@@ -3,6 +3,7 @@ import { forTenant } from "./database";
 import { tenantDatabase } from "./tenant-router";
 import type { TenantContext } from "./tenant";
 import type { TenantRoute } from "./tenant";
+import type pg from "pg";
 
 export const planName = z.enum(["free", "pro", "team"]);
 export const planOutput = z.strictObject({
@@ -38,8 +39,8 @@ export async function getPlan(ctx: TenantContext, bindings: Env) {
   });
 }
 
-export async function admitUsage(ctx: TenantContext, bindings: Env) {
-  return forTenant(tenantDatabase(ctx, bindings), "write", async (client, orgId) => {
+export async function admitUsage(ctx: TenantContext, bindings: Env, withTenant: typeof forTenant = forTenant) {
+  return withTenant(tenantDatabase(ctx, bindings), "write", async (client, orgId) => {
     const period = monthKey();
     const row = await client.query<{ plan: z.infer<typeof planName>; status: "active" | "past_due" | "canceled" }>(
       "SELECT plan, status FROM billing.company_plans WHERE org_id = $1", [orgId]);
@@ -85,47 +86,96 @@ export async function createCheckout(ctx: TenantContext, bindings: Env, plan: "p
 
 export { limits };
 
-function hex(bytes: ArrayBuffer) {
-  return [...new Uint8Array(bytes)].map(value => value.toString(16).padStart(2, "0")).join("");
+function fromHex(value: string): Uint8Array | undefined {
+  if (!/^[\da-f]{64}$/i.test(value)) return undefined;
+  return Uint8Array.from(value.match(/.{2}/g) ?? [], pair => Number.parseInt(pair, 16));
 }
 
 export async function verifyStripeSignature(payload: string, signature: string, secret: string) {
-  const parts = Object.fromEntries(signature.split(",").map(part => part.split("=", 2))) as Record<string, string | undefined>;
-  if (!parts.t || !parts.v1 || !/^\d+$/.test(parts.t)) return false;
-  if (Math.abs(Date.now() / 1000 - Number(parts.t)) > 300) return false;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const expected = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${parts.t}.${payload}`)));
-  return expected === parts.v1;
+  const entries = signature.split(",").map(part => {
+    const separator = part.indexOf("=");
+    return separator < 0 ? ["", ""] : [part.slice(0, separator).trim(), part.slice(separator + 1).trim()];
+  });
+  const timestamp = entries.find(([key]) => key === "t")?.[1];
+  const candidates = entries.filter(([key]) => key === "v1").map(([, value]) => fromHex(value)).filter((value): value is Uint8Array => Boolean(value));
+  if (!timestamp || !/^\d+$/.test(timestamp) || candidates.length === 0) return false;
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const message = new TextEncoder().encode(`${timestamp}.${payload}`);
+  let valid = false;
+  for (const candidate of candidates) {
+    valid = await crypto.subtle.verify("HMAC", key, candidate, message) || valid;
+  }
+  return valid;
 }
 
-export async function applyStripeWebhook(payload: string, signature: string, bindings: Env) {
+type StripeBillingEvent = { id: string; type: string; data?: { object?: Record<string, unknown> } };
+
+export async function applyStripeEventForTenant(client: pg.Client, routingOrgId: string, event: StripeBillingEvent) {
+  const object = event.data?.object ?? {};
+  const objectId = typeof object.id === "string" ? object.id : undefined;
+  if (!objectId) return false;
+  if (event.type === "checkout.session.completed") {
+    const { rows: [checkout] } = await client.query<{ org_id: string; plan: "pro" | "team" }>(
+      "SELECT org_id, plan FROM billing.checkout_sessions WHERE session_id = $1 AND status = 'open'",
+      [objectId]
+    );
+    if (!checkout || checkout.org_id !== routingOrgId) return false;
+    const inserted = await client.query(
+      "INSERT INTO billing.processed_webhook_events (org_id, event_id, event_type) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING event_id",
+      [checkout.org_id, event.id, event.type]
+    );
+    if (!inserted.rowCount) return true;
+    await client.query(
+      "UPDATE billing.checkout_sessions SET status = 'completed' WHERE org_id = $1 AND session_id = $2",
+      [checkout.org_id, objectId]
+    );
+    await client.query(`INSERT INTO billing.company_plans (org_id, plan, status, stripe_customer_id, stripe_subscription_id)
+      VALUES ($1, $2, 'active', $3, $4) ON CONFLICT (org_id) DO UPDATE SET plan = EXCLUDED.plan, status = 'active', stripe_customer_id = EXCLUDED.stripe_customer_id, stripe_subscription_id = EXCLUDED.stripe_subscription_id, updated_at = now()`,
+      [checkout.org_id, checkout.plan, typeof object.customer === "string" ? object.customer : null, typeof object.subscription === "string" ? object.subscription : null]
+    );
+    return true;
+  }
+  const { rows: [savedPlan] } = await client.query<{ org_id: string }>(
+    "SELECT org_id FROM billing.company_plans WHERE org_id = $1 AND stripe_subscription_id = $2",
+    [routingOrgId, objectId]
+  );
+  if (!savedPlan || savedPlan.org_id !== routingOrgId) return false;
+  const inserted = await client.query(
+    "INSERT INTO billing.processed_webhook_events (org_id, event_id, event_type) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING event_id",
+    [savedPlan.org_id, event.id, event.type]
+  );
+  if (!inserted.rowCount) return true;
+  await client.query(
+    "UPDATE billing.company_plans SET status = 'canceled', updated_at = now() WHERE org_id = $1 AND stripe_subscription_id = $2",
+    [savedPlan.org_id, objectId]
+  );
+  return true;
+}
+
+export async function applyStripeWebhook(payload: string, signature: string, bindings: Env, withTenant: typeof forTenant = forTenant) {
   if (!bindings.STRIPE_WEBHOOK_SECRET || !await verifyStripeSignature(payload, signature, bindings.STRIPE_WEBHOOK_SECRET)) {
     return { ok: false as const, status: 400, message: "Invalid Stripe signature." };
   }
   const event = JSON.parse(payload) as { id?: string; type?: string; data?: { object?: Record<string, unknown> } };
   if (!event.id || !event.type) return { ok: false as const, status: 400, message: "Invalid Stripe event." };
+  if (event.type !== "checkout.session.completed" && event.type !== "customer.subscription.deleted") {
+    return { ok: true as const, status: 200, message: "Ignored unsupported Stripe event." };
+  }
   const object = event.data?.object ?? {};
   const metadata = (object.metadata ?? {}) as Record<string, unknown>;
-  const orgId = typeof metadata.org_id === "string" ? metadata.org_id : undefined;
-  if (!orgId) return { ok: true as const, status: 200, message: "Ignored event without a company." };
-  const routeRow = await bindings.AUTH_DB.prepare("SELECT tier, database_binding FROM tenants WHERE org_id = ?").bind(orgId).first<{ tier: string; database_binding: string }>();
+  // Metadata only selects a candidate tenant database. The saved checkout or
+  // subscription row below is the authority for company and plan changes.
+  const routingOrgId = typeof metadata.org_id === "string" ? metadata.org_id : undefined;
+  const objectId = typeof object.id === "string" ? object.id : undefined;
+  if (!routingOrgId || !objectId) return { ok: true as const, status: 200, message: "Ignored event without a matching billing reference." };
+  const routeRow = await bindings.AUTH_DB.prepare("SELECT tier, database_binding FROM tenants WHERE org_id = ?").bind(routingOrgId).first<{ tier: string; database_binding: string }>();
   const route: TenantRoute | null = routeRow?.tier === "shared" && routeRow.database_binding === "HYPERDRIVE"
     ? { tier: "shared", databaseBinding: "HYPERDRIVE" } : routeRow?.tier === "enterprise" && routeRow.database_binding === "HYPERDRIVE_ENTERPRISE"
       ? { tier: "enterprise", databaseBinding: "HYPERDRIVE_ENTERPRISE" } : null;
   if (!route) return { ok: false as const, status: 404, message: "Company route not found." };
-  const context = { orgId, userId: "stripe-webhook", role: "admin" as const, ...route };
-  await forTenant(tenantDatabase(context, bindings), "write", async (client) => {
-    const inserted = await client.query("INSERT INTO billing.processed_webhook_events (org_id, event_id, event_type) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING event_id", [orgId, event.id, event.type]);
-    if (!inserted.rowCount) return;
-    if (event.type === "checkout.session.completed") {
-      const plan = metadata.plan === "team" ? "team" : metadata.plan === "pro" ? "pro" : "free";
-      await client.query(`INSERT INTO billing.company_plans (org_id, plan, status, stripe_customer_id, stripe_subscription_id)
-        VALUES ($1, $2, 'active', $3, $4) ON CONFLICT (org_id) DO UPDATE SET plan = EXCLUDED.plan, status = 'active', stripe_customer_id = EXCLUDED.stripe_customer_id, stripe_subscription_id = EXCLUDED.stripe_subscription_id, updated_at = now()`,
-        [orgId, plan, typeof object.customer === "string" ? object.customer : null, typeof object.subscription === "string" ? object.subscription : null]);
-    } else if (event.type === "customer.subscription.deleted") {
-      await client.query("UPDATE billing.company_plans SET status = 'canceled', updated_at = now() WHERE org_id = $1", [orgId]);
-    }
-  });
-  return { ok: true as const, status: 200, message: "Stripe event processed." };
+  const context = { orgId: routingOrgId, userId: "stripe-webhook", role: "admin" as const, ...route };
+  const processed = await withTenant(tenantDatabase(context, bindings), "write", client =>
+    applyStripeEventForTenant(client, routingOrgId, { ...event, id: event.id!, type: event.type! }));
+  return { ok: true as const, status: 200, message: processed ? "Stripe event processed." : "Ignored event without a matching checkout or subscription record." };
 }
-

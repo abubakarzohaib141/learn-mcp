@@ -13,7 +13,7 @@ export function target(tier: Tier, access: "owner" | "connector") {
   if (fixtureMode) {
     const url = new URL(connectionString);
     if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
-      !/^\/step16_test_[a-z0-9_]+$/.test(url.pathname)) {
+      !/^\/step21_test_[a-z0-9_]+$/.test(url.pathname)) {
       throw new Error("Use a disposable local Step 21 database with fixture embeddings.");
     }
   }
