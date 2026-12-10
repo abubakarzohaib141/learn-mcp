@@ -16,21 +16,27 @@ describe("inventory tenant scoping", () => {
   it("filters stock by the authenticated company and maps listed rows", async () => {
     const { client, query } = fakeClient([{
       rows: [
-        { product_id: "1", sku: "TOTE-1", name: "Storage Tote", on_hand: "2", reorder_point: 5, unit_cost: "12.50" },
-        { product_id: "2", sku: "LABEL-1", name: "Barcode Labels", on_hand: "20", reorder_point: 10, unit_cost: "3.00" }
+        { product_id: "1", sku: "TOTE-1", name: "Storage Tote", category: "Storage", weight_gm: 500, selling_price: "20.00", on_hand: "2", reorder_point: 5, unit_cost: "12.50" },
+        { product_id: "2", sku: "LABEL-1", name: "Barcode Labels", category: "Supplies", weight_gm: null, selling_price: null, on_hand: "20", reorder_point: 10, unit_cost: "3.00" }
       ]
-    }]);
+    }, { rows: [{ business_name: "Example Company", currency: "PKR" }] }]);
     const result = await listInventory(client, "company-a", { low_stock_only: false, limit: 20 });
     expect(result.products).toHaveLength(2);
     expect(result.products[0].on_hand).toBe(2);
+    expect(result.currency).toBe("PKR");
+    expect(result.products[0].weight_gm).toBe(500);
+    expect(result.products[1].weight_gm).toBeNull();
     expect(query.mock.calls[0][0]).toContain("WHERE p.org_id = $1");
     expect(query.mock.calls[0][1]?.[0]).toBe("company-a");
   });
 
   it("only counts KPIs for the selected company", async () => {
-    const { client, query } = fakeClient([{ rows: [{ products: 3, low_stock: 2, inventory_value: "45.00" }] }]);
+    const { client, query } = fakeClient([
+      { rows: [{ products: 3, low_stock: 2, inventory_value: "45.00" }] },
+      { rows: [{ business_name: "Example Company", currency: "PKR" }] }
+    ]);
     const result = await inventoryKpis(client, "company-a");
-    expect(result).toEqual({ products_count: 3, low_stock: 2, inventory_value: "45.00" });
+    expect(result).toEqual({ business_name: "Example Company", currency: "PKR", products_count: 3, low_stock: 2, inventory_value: "45.00" });
     expect(query.mock.calls[0][0]).toContain("WHERE p.org_id = $1");
     expect(query.mock.calls[0][1]?.[0]).toBe("company-a");
   });

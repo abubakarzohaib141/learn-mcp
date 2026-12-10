@@ -206,11 +206,13 @@ function TaskStatus({ initial }: { initial: ReportStatus }) {
   </section>;
 }
 
-function InventoryView({ data }: { data: { products?: Array<{ product_id: number; sku: string; name: string; on_hand: number; reorder_point: number; unit_cost: string }>; products_count?: number; low_stock?: number; inventory_value?: string } }) {
+function InventoryView({ data }: { data: { business_name?: string | null; currency?: string; products?: Array<{ product_id: number; sku: string; name: string; category: string; weight_gm: number | null; selling_price: string | null; on_hand: number; reorder_point: number; unit_cost: string }>; products_count?: number; low_stock?: number; inventory_value?: string } }) {
   const lowStock = getLowStockCount(data);
-  return <section aria-labelledby="inventory-title"><header><h1 id="inventory-title">Stockroom Inventory</h1><span>{lowStock} low stock</span></header>
-    {data.inventory_value !== undefined && <div className="dashboard-kpis"><article><strong>{data.products_count ?? 0}</strong><span>Products</span></article><article><strong>{lowStock}</strong><span>Low stock</span></article><article><strong>${data.inventory_value}</strong><span>Inventory value</span></article></div>}
-    {data.products && <div className="table-scroll" tabIndex={0}><table><thead><tr><th>SKU</th><th>Product</th><th>On hand</th><th>Reorder point</th></tr></thead><tbody>{data.products.map(product => <tr key={product.product_id}><td>{product.sku}</td><td>{product.name}</td><td>{product.on_hand}</td><td>{product.reorder_point}</td></tr>)}</tbody></table></div>}
+  const currency = data.currency ?? "USD";
+  const money = (value: string | number) => new Intl.NumberFormat(undefined, { style: "currency", currency }).format(Number(value));
+  return <section aria-labelledby="inventory-title"><header><h1 id="inventory-title">{data.business_name ? `${data.business_name} Inventory` : "Stockroom Inventory"}</h1><span>{lowStock} low stock</span></header>
+    {data.inventory_value !== undefined && <div className="dashboard-kpis"><article><strong>{data.products_count ?? 0}</strong><span>Products</span></article><article><strong>{lowStock}</strong><span>Low stock</span></article><article><strong>{money(data.inventory_value)}</strong><span>Inventory value ({currency})</span></article></div>}
+    {data.products && <div className="table-scroll" tabIndex={0}><table><thead><tr><th>SKU</th><th>Product</th><th>Category</th><th>Weight</th><th>On hand</th><th>Reorder point</th><th>Selling price</th><th>Cost</th></tr></thead><tbody>{data.products.map(product => <tr key={product.product_id}><td>{product.sku}</td><td>{product.name}</td><td>{product.category || "—"}</td><td>{product.weight_gm === null ? "—" : `${product.weight_gm} g`}</td><td>{product.on_hand}</td><td>{product.reorder_point}</td><td>{product.selling_price === null ? "—" : money(product.selling_price)}</td><td>{money(product.unit_cost)}</td></tr>)}</tbody></table></div>}
   </section>;
 }
 
