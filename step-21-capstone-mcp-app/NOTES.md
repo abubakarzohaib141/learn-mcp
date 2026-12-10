@@ -4,7 +4,9 @@ Live MCP URL: https://learn-mcp-step-21.stockroom-step20-abubakar.workers.dev/mc
 
 ## Videos
 
-Project defence and demo video: https://youtu.be/4BNcCMh2hW4?si=DkRvbOdcr0htwUPA
+Project defence video: https://youtu.be/4BNcCMh2hW4?si=DkRvbOdcr0htwUPA
+
+Three-minute product demo: https://youtu.be/qRCJUEifCAs
 
 ## Product decision
 
